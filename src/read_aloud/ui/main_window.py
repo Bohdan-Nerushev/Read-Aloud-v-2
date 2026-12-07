@@ -30,7 +30,11 @@ from read_aloud.ui.dialogs.delete_weights_dialog import DeleteWeightsDialog
 from read_aloud.ui.dialogs.logs_dialog import LogsDialog
 from read_aloud.ui.dialogs.metrics_dialog import LocalModelMetricsDialog
 from read_aloud.ui.dialogs.requirements_dialog import EngineRequirementsDialog
-from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
+from read_aloud.ui.engine_panels.base import (
+    EngineSettingsPanel,
+    configure_combo_box,
+    disable_wheel_for_settings,
+)
 from read_aloud.ui.engine_panels.registry import (
     EngineSettingsRegistry,
     create_default_registry,
@@ -100,6 +104,7 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
         self._populate_engine_panels()
+        disable_wheel_for_settings(self.inspector_pane)
         self._enforce_splitter_minimums()
         self._wire_signals()
         self._configure_tab_order()

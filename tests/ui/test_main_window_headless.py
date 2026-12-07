@@ -774,3 +774,65 @@ def test_single_click_pause_and_in_place_updates_during_rapid_progress(
     card_after.pause_resume_btn.click()
     qtbot.wait(20)
     assert orch.resume_calls == 1
+
+
+def test_mouse_wheel_never_changes_settings_but_dropdown_click_works(qtbot) -> None:
+    """Mouse wheel over any QComboBox/QSpinBox/QDoubleSpinBox must not alter its value."""
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QAbstractSpinBox, QApplication
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    def _send_wheel(widget: QWidget) -> None:
+        center = QPointF(widget.rect().center())
+        global_pos = QPointF(widget.mapToGlobal(widget.rect().center()))
+        event = QWheelEvent(
+            center,
+            global_pos,
+            QPoint(0, 0),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        QApplication.sendEvent(widget, event)
+        qtbot.wait(10)
+
+    # Check MainWindow-level combos (Format, Engine) and every engine panel's controls
+    for engine_id in ("piper", "edge", "chatterbox"):
+        assert window.select_engine(engine_id)
+        qtbot.wait(10)
+        for combo in window.inspector_pane.findChildren(QComboBox):
+            if combo.count() < 2:
+                continue
+            before_idx = combo.currentIndex()
+            combo.setFocus()
+            _send_wheel(combo)
+            assert combo.currentIndex() == before_idx, (
+                f"Wheel changed combo '{combo}' in engine '{engine_id}'"
+            )
+
+        for spin in window.inspector_pane.findChildren(QAbstractSpinBox):
+            before_val = spin.value()
+            spin.setFocus()
+            _send_wheel(spin)
+            assert spin.value() == before_val, (
+                f"Wheel changed spin '{spin}' in engine '{engine_id}'"
+            )
+
+    # Selecting via dropdown popup click still works normally
+    window.select_engine("piper")
+    assert window.format_combo.count() >= 2
+    target_idx = 1 if window.format_combo.currentIndex() == 0 else 0
+    window.format_combo.showPopup()
+    qtbot.wait(20)
+    view = window.format_combo.view()
+    item_rect = view.visualRect(window.format_combo.model().index(target_idx, 0))
+    qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=item_rect.center())
+    qtbot.wait(20)
+    assert window.format_combo.currentIndex() == target_idx

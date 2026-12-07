@@ -5,11 +5,61 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QAbstractItemView, QComboBox, QFormLayout, QLabel, QWidget
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QAbstractScrollArea,
+    QAbstractSpinBox,
+    QApplication,
+    QComboBox,
+    QFormLayout,
+    QLabel,
+    QWidget,
+)
 
 
 DEFAULT_COMBO_MAX_VISIBLE_ITEMS: int = 10
+
+
+class _NoWheelChangeFilter(QObject):
+    """Block mouse-wheel value changes on closed combos and spin boxes, forwarding scroll to parent."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt override)
+        if event.type() == QEvent.Type.Wheel and isinstance(watched, QWidget):
+            parent = watched.parentWidget()
+            while parent is not None:
+                if isinstance(parent, QAbstractScrollArea):
+                    QApplication.sendEvent(parent.viewport(), event)
+                    break
+                parent = parent.parentWidget()
+            event.ignore()
+            return True
+        return False
+
+
+_SHARED_NO_WHEEL_FILTER: _NoWheelChangeFilter | None = None
+
+
+def _get_no_wheel_filter() -> _NoWheelChangeFilter:
+    global _SHARED_NO_WHEEL_FILTER
+    if _SHARED_NO_WHEEL_FILTER is None:
+        _SHARED_NO_WHEEL_FILTER = _NoWheelChangeFilter()
+    return _SHARED_NO_WHEEL_FILTER
+
+
+def disable_wheel_change(widget: QWidget) -> None:
+    """Prevent mouse-wheel scrolling from changing a setting widget's value."""
+    if widget.property("_no_wheel_filter_installed"):
+        return
+    widget.setProperty("_no_wheel_filter_installed", True)
+    widget.installEventFilter(_get_no_wheel_filter())
+
+
+def disable_wheel_for_settings(root: QWidget) -> None:
+    """Disable wheel-based value changes on all combo boxes and spin boxes under root."""
+    for ctrl_type in (QComboBox, QAbstractSpinBox):
+        for ctrl in root.findChildren(ctrl_type):
+            disable_wheel_change(ctrl)
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +87,7 @@ def configure_combo_box(
     view = combo.view()
     view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
     view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    disable_wheel_change(combo)
     return combo
 
 
