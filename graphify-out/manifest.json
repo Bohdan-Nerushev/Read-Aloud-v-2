@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796660549.408788,
-    "seen": 1796660758.4844549,
-    "ast_hash": "566ee8fe0d6c5b4ad7bbc641cb89e370",
+    "mtime": 1796660962.9598987,
+    "seen": 1796661419.78632,
+    "ast_hash": "aece1b4f7a755c7ec8ad29568b1f105e",
     "semantic_hash": ""
   },
   "openspec/changes/read-aloud-v2-core-app/.openspec.yaml": {
@@ -294,8 +294,8 @@
     "semantic_hash": ""
   },
   "scripts/install.sh": {
-    "mtime": 1796660747.9588466,
-    "seen": 1796660758.4843724,
+    "mtime": 1796660790.097792,
+    "seen": 1796661419.786199,
     "ast_hash": "860c941db7d125a7d738a57608d582be",
     "semantic_hash": ""
   },
@@ -570,8 +570,8 @@
     "semantic_hash": ""
   },
   "tests/unit/test_lifecycle_scripts.py": {
-    "mtime": 1796660747.9728467,
-    "seen": 1796660758.4844449,
+    "mtime": 1796660790.1504843,
+    "seen": 1796661419.7863073,
     "ast_hash": "d6a13116c78b306bc6f43be64021436b",
     "semantic_hash": ""
   },

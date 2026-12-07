@@ -1,7 +1,7 @@
 # Graph Report - Read-Aloud-v-2  (2026-12-07)
 
 ## Corpus Check
-- 108 files · ~48,215 words
+- 108 files · ~48,181 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .toml 1, .qss 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `503f60e4`
+- Built from commit: `0e09156e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -87,8 +87,8 @@
 ## God Nodes (most connected - your core abstractions)
 1. `Job` - 67 edges
 2. `Chunk` - 59 edges
-3. `MainWindow` - 45 edges
-4. `ValidationError` - 45 edges
+3. `ValidationError` - 45 edges
+4. `MainWindow` - 45 edges
 5. `JobStatus` - 43 edges
 6. `AppPresenter` - 42 edges
 7. `JobOrchestrator` - 37 edges
@@ -322,15 +322,15 @@ Nodes (3): test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration(
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Chunk` connect `Chunk` to `Job`, `main.py`, `TextChunker`, `chunker.py`, `Chunk`, `SingleGpuSlotLock`, `TtsEnginePlugin`, `TtsPipeline`, `QueueService`, `FatalError`, `_RecordingPlugin`, `ChatterboxPipeline`, `JobRepositoryPort`, `_FourthMockPipeline`, `edge/pipeline.py`, `_FourthMockPlugin`?**
-  _High betweenness centrality (0.083) - this node is a cross-community bridge._
+  _High betweenness centrality (0.080) - this node is a cross-community bridge._
 - **Are the 14 inferred relationships involving `Job` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Job` has 14 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `Job` connect `Job` to `AppPresenter`, `ValidationError`, `EngineSnapshot`, `Chunk`, `main.py`, `Chunk`, `TtsEnginePlugin`, `JobOrchestrator`, `TtsPipeline`, `QueueService`, `QueueListWidget`, `_RecordingPlugin`, `.__init__`, `JobRepositoryPort`, `test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration`, `JobCardWidget`, `main_window.py`?**
-  _High betweenness centrality (0.057) - this node is a cross-community bridge._
+- **Why does `AppPresenter` connect `AppPresenter` to `EngineSnapshot`, `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager`, `main.py`, `MainWindow`, `downloader.py`, `SingleInstanceLock`, `JobRepositoryPort`, `main_window.py`?**
+  _High betweenness centrality (0.067) - this node is a cross-community bridge._
 - **Are the 24 inferred relationships involving `Chunk` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Chunk` has 24 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
