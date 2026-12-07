@@ -23,12 +23,6 @@
     "ast_hash": "1f8eb7163a79ec669eda0c8d386fa18e",
     "semantic_hash": ""
   },
-  "RoeFile.md": {
-    "mtime": 1796645112.5865457,
-    "seen": 1796645112.894883,
-    "ast_hash": "30f9d148d8b3654fc50865e6bd721965",
-    "semantic_hash": ""
-  },
   "openspec/changes/read-aloud-v2-core-app/design.md": {
     "mtime": 1796645112.5882726,
     "seen": 1796645112.894884,
@@ -72,9 +66,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/read-aloud-v2-core-app/tasks.md": {
-    "mtime": 1796645112.5887377,
-    "seen": 1796645112.894894,
-    "ast_hash": "d3b5f83ede2520f96d57a4913b80a126",
+    "mtime": 1796649908.092691,
+    "seen": 1796650501.797913,
+    "ast_hash": "f24e459e07bf35ae777ad3b119de6394",
     "semantic_hash": ""
   }
 }
