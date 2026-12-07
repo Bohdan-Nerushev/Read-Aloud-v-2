@@ -386,6 +386,9 @@ class MainWindow(QMainWindow):
         queued = Qt.ConnectionType.QueuedConnection
         self.presenter.jobs_updated.connect(self._on_jobs_updated, queued)
         self.presenter.job_updated.connect(self._on_job_updated, queued)
+        self.presenter.pause_pending_changed.connect(
+            self.queue_list.set_job_pause_pending, queued
+        )
         self.presenter.etas_updated.connect(self._on_etas_updated, queued)
         self.presenter.metrics_updated.connect(self._on_metrics_updated, queued)
         self.presenter.system_resources_updated.connect(
@@ -518,7 +521,9 @@ class MainWindow(QMainWindow):
                 self._global_paused = False
                 self.global_pause_btn.setText("Pause All")
             return
-        if all(job.status == JobStatus.PAUSED for job in active_jobs):
+        if self.presenter.is_global_pause_requested() or all(
+            job.status == JobStatus.PAUSED for job in active_jobs
+        ):
             self._global_paused = True
             self.global_pause_btn.setText("Resume All")
         elif any(job.status == JobStatus.RUNNING for job in active_jobs):
@@ -631,11 +636,18 @@ class MainWindow(QMainWindow):
 
     def _on_jobs_updated(self, jobs: list[Job]) -> None:
         self.queue_list.set_jobs(jobs)
+        for job in jobs:
+            self.queue_list.set_job_pause_pending(
+                job.id, self.presenter.is_pause_pending(job.id)
+            )
         self._update_queue_count_label(len(jobs))
         self._sync_pause_all_visibility(jobs)
 
     def _on_job_updated(self, job: Job) -> None:
         self.queue_list.update_job(job)
+        self.queue_list.set_job_pause_pending(
+            job.id, self.presenter.is_pause_pending(job.id)
+        )
         self._sync_pause_all_visibility(self.presenter.jobs)
 
     def _on_etas_updated(self, eta_map: object, total_eta_text: str) -> None:

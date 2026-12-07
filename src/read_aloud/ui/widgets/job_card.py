@@ -65,6 +65,7 @@ class JobCardWidget(QFrame):
         super().__init__(parent)
         self.setObjectName("jobCard")
         self._job = job
+        self._pause_pending = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(10, 6, 10, 6)
@@ -158,13 +159,61 @@ class JobCardWidget(QFrame):
         self.eta_label.setText(cleaned)
         self.eta_label.setVisible(bool(cleaned))
 
+    def set_pause_pending(self, pending: bool) -> None:
+        """Show immediate pausing feedback while an active worker finishes its current chunk."""
+        next_pending = bool(pending) and self._job.status == JobStatus.RUNNING
+        if next_pending == self._pause_pending:
+            return
+        self._pause_pending = next_pending
+        self._apply_pause_state()
+
+    def _apply_pause_state(self) -> None:
+        is_paused = self._job.status == JobStatus.PAUSED
+        is_terminal = self._job.status in {JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.FAILED}
+        prev_action = self.pause_resume_btn.property("cardAction")
+        prev_status_prop = self.status_badge.property("status")
+
+        if is_paused:
+            self.status_badge.setText(_STATUS_LABELS.get(self._job.status, str(self._job.status)))
+            self.status_badge.setProperty("status", self._job.status.value)
+            self.pause_resume_btn.setIcon(self._play_icon)
+            self.pause_resume_btn.setProperty("cardAction", "resume")
+            self.pause_resume_btn.setToolTip("Resume job")
+            self.pause_resume_btn.setAccessibleName("Resume")
+            self.pause_resume_btn.setEnabled(True)
+        elif self._pause_pending and self._job.status == JobStatus.RUNNING:
+            self.status_badge.setText("Pausing...")
+            self.status_badge.setProperty("status", JobStatus.PAUSED.value)
+            self.pause_resume_btn.setIcon(self._pause_icon)
+            self.pause_resume_btn.setProperty("cardAction", "pause")
+            self.pause_resume_btn.setToolTip("Pausing after current chunk...")
+            self.pause_resume_btn.setAccessibleName("Pausing")
+            self.pause_resume_btn.setEnabled(False)
+        else:
+            self.status_badge.setText(_STATUS_LABELS.get(self._job.status, str(self._job.status)))
+            self.status_badge.setProperty("status", self._job.status.value)
+            self.pause_resume_btn.setIcon(self._pause_icon)
+            self.pause_resume_btn.setProperty("cardAction", "pause")
+            self.pause_resume_btn.setToolTip("Pause job")
+            self.pause_resume_btn.setAccessibleName("Pause")
+            self.pause_resume_btn.setEnabled(True)
+
+        self.pause_resume_btn.setVisible(not is_terminal)
+        if self.status_badge.property("status") != prev_status_prop:
+            self.status_badge.style().unpolish(self.status_badge)
+            self.status_badge.style().polish(self.status_badge)
+        if self.pause_resume_btn.property("cardAction") != prev_action:
+            self.pause_resume_btn.style().unpolish(self.pause_resume_btn)
+            self.pause_resume_btn.style().polish(self.pause_resume_btn)
+
     def update_job(self, job: Job, eta_text: str | None = None) -> None:
         """Refresh card state, progress bar, border accent, and visible buttons."""
         self._job = job
+        if job.status != JobStatus.RUNNING:
+            self._pause_pending = False
+
         self.title_label.setText(job.output_name or job.source_name)
         self.engine_badge.setText(job.engine_snapshot.display_name)
-        self.status_badge.setText(_STATUS_LABELS.get(job.status, str(job.status)))
-        self.status_badge.setProperty("status", job.status.value)
 
         total = max(0, job.total_chunks)
         done = max(0, min(job.completed_chunks, total)) if total else 0
@@ -179,29 +228,25 @@ class JobCardWidget(QFrame):
         is_paused = job.status == JobStatus.PAUSED
         is_terminal = job.status in {JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.FAILED}
 
-        self.setProperty("running", "true" if is_running else "false")
-        self.setProperty("failed", "true" if is_failed else "false")
+        prev_running = self.property("running")
+        prev_failed = self.property("failed")
+        next_running = "true" if is_running else "false"
+        next_failed = "true" if is_failed else "false"
+        self.setProperty("running", next_running)
+        self.setProperty("failed", next_failed)
 
+        prev_bar = self.progress_bar.property("barVariant")
         if job.status == JobStatus.COMPLETED:
-            self.progress_bar.setProperty("barVariant", "completed")
+            next_bar = "completed"
         elif is_paused:
-            self.progress_bar.setProperty("barVariant", "paused")
+            next_bar = "paused"
         elif is_failed:
-            self.progress_bar.setProperty("barVariant", "danger")
+            next_bar = "danger"
         else:
-            self.progress_bar.setProperty("barVariant", "active")
+            next_bar = "active"
+        self.progress_bar.setProperty("barVariant", next_bar)
 
-        if is_paused:
-            self.pause_resume_btn.setIcon(self._play_icon)
-            self.pause_resume_btn.setProperty("cardAction", "resume")
-            self.pause_resume_btn.setToolTip("Resume job")
-            self.pause_resume_btn.setAccessibleName("Resume")
-        else:
-            self.pause_resume_btn.setIcon(self._pause_icon)
-            self.pause_resume_btn.setProperty("cardAction", "pause")
-            self.pause_resume_btn.setToolTip("Pause job")
-            self.pause_resume_btn.setAccessibleName("Pause")
-        self.pause_resume_btn.setVisible(not is_terminal)
+        self._apply_pause_state()
         self.retry_btn.setVisible(is_failed)
         self.cancel_btn.setVisible(True)
         if is_terminal:
@@ -216,6 +261,9 @@ class JobCardWidget(QFrame):
             self.error_label.hide()
             self._actions_spacer.show()
 
-        for widget in (self, self.status_badge, self.progress_bar, self.pause_resume_btn):
-            widget.style().unpolish(widget)
-            widget.style().polish(widget)
+        if next_running != prev_running or next_failed != prev_failed:
+            self.style().unpolish(self)
+            self.style().polish(self)
+        if next_bar != prev_bar:
+            self.progress_bar.style().unpolish(self.progress_bar)
+            self.progress_bar.style().polish(self.progress_bar)

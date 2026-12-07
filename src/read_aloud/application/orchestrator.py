@@ -176,6 +176,10 @@ class JobOrchestrator:
         with self._lock:
             return self._global_paused
 
+    def is_pause_requested(self, job_id: str) -> bool:
+        with self._lock:
+            return job_id in self._pause_requested
+
     def get_metrics(self) -> RuntimeMetrics:
         with self._lock:
             pipeline = self._active_pipeline

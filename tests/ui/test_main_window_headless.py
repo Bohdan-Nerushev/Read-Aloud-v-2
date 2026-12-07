@@ -650,3 +650,127 @@ def test_select_labels_default_desktop_dir_and_splitter_no_clipping(qtbot, tmp_p
         card.cancel_btn.mapTo(window.queue_pane, card.cancel_btn.rect().bottomRight()).x()
         <= window.queue_pane.rect().right()
     )
+
+
+def test_single_click_pause_and_in_place_updates_during_rapid_progress(
+    qtbot, tmp_path: Path
+) -> None:
+    """Rapid job_progress events must update cards in-place and honour first Pause / Pause All click."""
+    from read_aloud.application.event_bus import EventBus
+
+    bus = EventBus()
+
+    class _FakeQueueSvc:
+        def __init__(self, jobs: list[Job]) -> None:
+            self._jobs = jobs
+
+        def list_jobs(self) -> list[Job]:
+            return list(self._jobs)
+
+    class _FakeOrchestrator:
+        def __init__(self, jobs: list[Job]) -> None:
+            self._jobs = jobs
+            self._pause_requested: set[str] = set()
+            self._global_paused = False
+            self.pause_calls = 0
+            self.resume_calls = 0
+
+        @property
+        def is_globally_paused(self) -> bool:
+            return self._global_paused
+
+        def is_pause_requested(self, job_id: str) -> bool:
+            return job_id in self._pause_requested
+
+        def pause_job(self, job_id: str) -> None:
+            self.pause_calls += 1
+            self._pause_requested.add(job_id)
+
+        def resume_job(self, job_id: str) -> None:
+            self.resume_calls += 1
+            self._pause_requested.discard(job_id)
+            for j in self._jobs:
+                if j.id == job_id:
+                    j.status = JobStatus.QUEUED
+
+        def pause_all(self) -> None:
+            self._global_paused = True
+
+        def resume_all(self) -> None:
+            self._global_paused = False
+            self._pause_requested.clear()
+
+        def wake(self) -> None:
+            pass
+
+    running_job = Job(
+        id="job-rapid-1",
+        source_path=tmp_path / "book.txt",
+        source_name="book.txt",
+        output_name="rapid_book",
+        output_dir=tmp_path,
+        export_format=ExportFormat.MP3,
+        engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)", {"workers": 4}),
+        status=JobStatus.RUNNING,
+        total_chunks=100,
+        completed_chunks=10,
+    )
+    jobs_store = [running_job]
+    orch = _FakeOrchestrator(jobs_store)
+    presenter = AppPresenter(
+        event_bus=bus,
+        orchestrator=orch,
+        queue_service=_FakeQueueSvc(jobs_store),
+        default_output_dir=tmp_path,
+    )
+    window = MainWindow(presenter=presenter, default_output_dir=tmp_path)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+    presenter.refresh_jobs()
+    qtbot.wait(30)
+
+    card_before = window.queue_list.card_for("job-rapid-1")
+    assert card_before is not None
+    pause_btn_before = card_before.pause_resume_btn
+    cancel_btn_before = card_before.cancel_btn
+
+    # Rapid progress events must NOT recreate the card or buttons
+    bus.publish("job_progress", {"job_id": "job-rapid-1", "completed_chunks": 15, "total_chunks": 100})
+    qtbot.wait(20)
+    card_after = window.queue_list.card_for("job-rapid-1")
+    assert card_after is card_before
+    assert card_after.pause_resume_btn is pause_btn_before
+    assert card_after.cancel_btn is cancel_btn_before
+    assert card_after.chunk_counter.text() == "15/100"
+
+    # Single click on Pause must register immediately even before orchestrator flips DB status
+    card_after.pause_resume_btn.click()
+    qtbot.wait(20)
+    assert orch.pause_calls == 1
+    assert card_after.status_badge.text() == "Pausing..."
+    assert not card_after.pause_resume_btn.isEnabled()
+
+    # Subsequent progress update while worker finishes current chunk keeps card intact & pausing
+    bus.publish("job_progress", {"job_id": "job-rapid-1", "completed_chunks": 16, "total_chunks": 100})
+    qtbot.wait(20)
+    assert window.queue_list.card_for("job-rapid-1") is card_before
+    assert card_after.status_badge.text() == "Pausing..."
+
+    # Single click on Pause All stays "Resume All" even when job_progress arrives while RUNNING
+    window.global_pause_btn.click()
+    qtbot.wait(20)
+    assert window.global_pause_btn.text() == "Resume All"
+    bus.publish("job_progress", {"job_id": "job-rapid-1", "completed_chunks": 17, "total_chunks": 100})
+    qtbot.wait(20)
+    assert window.global_pause_btn.text() == "Resume All"
+
+    # Once orchestrator marks job PAUSED, card flips to enabled green Resume and works in 1 click
+    running_job.status = JobStatus.PAUSED
+    presenter.refresh_jobs()
+    qtbot.wait(20)
+    assert card_after.pause_resume_btn.isEnabled()
+    assert card_after.pause_resume_btn.property("cardAction") == "resume"
+    card_after.pause_resume_btn.click()
+    qtbot.wait(20)
+    assert orch.resume_calls == 1

@@ -318,9 +318,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/application/orchestrator.py": {
-    "mtime": 1796676859.1928144,
-    "seen": 1796677027.3192582,
-    "ast_hash": "a77178d78d28603718833e2ec7853b14",
+    "mtime": 1796679284.3834066,
+    "seen": 1796679400.981875,
+    "ast_hash": "1ff6991f06806ca57cd17255145be8ca",
     "semantic_hash": ""
   },
   "src/read_aloud/application/queue_service.py": {
@@ -492,15 +492,15 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/main_window.py": {
-    "mtime": 1796678075.3684564,
-    "seen": 1796678278.7624972,
-    "ast_hash": "fe4bc463a93b9bdce7d43ccdf23b93e9",
+    "mtime": 1796679322.8462975,
+    "seen": 1796679400.9819257,
+    "ast_hash": "3b7f9714a3e04b077425b3d04f273717",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/presenter.py": {
-    "mtime": 1796676879.151826,
-    "seen": 1796677027.319334,
-    "ast_hash": "d6b5e01e9c286cc60bd4d4986ec1803b",
+    "mtime": 1796679322.7412977,
+    "seen": 1796679400.9819267,
+    "ast_hash": "83bae0cf6b0ae15faf6215fb84b58e7a",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/elided_label.py": {
@@ -516,9 +516,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/job_card.py": {
-    "mtime": 1796678019.630428,
-    "seen": 1796678278.7625015,
-    "ast_hash": "1603d9379f7603a125aca694d1f8fa34",
+    "mtime": 1796679312.4003267,
+    "seen": 1796679400.9819307,
+    "ast_hash": "fa73ea7d8791f0dcaddfd8fb4250a134",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/model_status_pill.py": {
@@ -534,9 +534,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/queue_list.py": {
-    "mtime": 1796678019.653428,
-    "seen": 1796678278.7625036,
-    "ast_hash": "e2d59c672ab394a4c87536cf92788cd0",
+    "mtime": 1796679284.4744065,
+    "seen": 1796679400.981933,
+    "ast_hash": "1e7f232a6878124597ddc3eb2350c28f",
     "semantic_hash": ""
   },
   "tests/contract/test_tts_adapter_contract.py": {
@@ -552,9 +552,9 @@
     "semantic_hash": ""
   },
   "tests/ui/test_main_window_headless.py": {
-    "mtime": 1796678075.4344563,
-    "seen": 1796678278.762512,
-    "ast_hash": "f38dba4e63c11e125dd7f908174d1741",
+    "mtime": 1796679337.3202577,
+    "seen": 1796679400.9819434,
+    "ast_hash": "692363840c49b57bdcc3cf7253638078",
     "semantic_hash": ""
   },
   "tests/ui/test_widgets_and_theme.py": {

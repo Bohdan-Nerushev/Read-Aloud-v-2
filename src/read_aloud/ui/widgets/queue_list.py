@@ -33,6 +33,7 @@ class QueueListWidget(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._cards: dict[str, JobCardWidget] = {}
+        self._ordered_job_ids: list[str] = []
         self._eta_map: dict[str, str] = {}
 
         root = QVBoxLayout(self)
@@ -105,18 +106,34 @@ class QueueListWidget(QWidget):
         self.recovery_banner.show()
 
     def set_jobs(self, jobs: Sequence[Job]) -> None:
-        """Replace queue list contents with the given ordered jobs."""
+        """Update existing job cards in-place when order matches, or rebuild the list."""
+        incoming = list(jobs)
+        incoming_ids = [job.id for job in incoming]
+
+        if (
+            incoming_ids
+            and incoming_ids == self._ordered_job_ids
+            and all(job_id in self._cards for job_id in incoming_ids)
+        ):
+            self.empty_label.hide()
+            self.list_widget.show()
+            for job in incoming:
+                card = self._cards[job.id]
+                card.update_job(job, eta_text=self._eta_map.get(job.id))
+            return
+
         self.list_widget.clear()
         self._cards.clear()
+        self._ordered_job_ids = incoming_ids
 
-        if not jobs:
+        if not incoming:
             self.list_widget.hide()
             self.empty_label.show()
             return
 
         self.empty_label.hide()
         self.list_widget.show()
-        for job in jobs:
+        for job in incoming:
             item = QListWidgetItem()
             item.setSizeHint(JOB_CARD_ITEM_SIZE)
             card = JobCardWidget(job)
@@ -135,6 +152,12 @@ class QueueListWidget(QWidget):
         card = self._cards.get(job.id)
         if card is not None:
             card.update_job(job)
+
+    def set_job_pause_pending(self, job_id: str, pending: bool) -> None:
+        """Toggle pending-pause visual state on a specific job card."""
+        card = self._cards.get(job_id)
+        if card is not None:
+            card.set_pause_pending(pending)
 
     def set_job_eta(self, job_id: str, eta_text: str) -> None:
         """Update the ETA label for a single job card."""

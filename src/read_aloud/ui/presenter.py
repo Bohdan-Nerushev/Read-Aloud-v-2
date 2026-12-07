@@ -32,6 +32,7 @@ class AppPresenter(QObject):
 
     jobs_updated = Signal(object)  # list[Job]
     job_updated = Signal(object)  # Job
+    pause_pending_changed = Signal(str, bool)  # (job_id, pending)
     etas_updated = Signal(object, str)  # (dict[str, str], total_eta_text)
     metrics_updated = Signal(object)  # RuntimeMetrics
     system_resources_updated = Signal(object)  # SystemResources
@@ -85,6 +86,7 @@ class AppPresenter(QObject):
         )
         self._eta_estimator: Any = eta_estimator if eta_estimator is not None else EtaEstimator()
         self._jobs: list[Job] = []
+        self._pending_pause_jobs: set[str] = set()
         self._latest_metrics = RuntimeMetrics()
         self._latest_system_resources = SystemResources()
         self._resource_sampling_lock = threading.Lock()
@@ -129,7 +131,7 @@ class AppPresenter(QObject):
             "job_failed": self._on_bus_error,
             "job_status_changed": self._on_bus_refresh,
             "job.status_changed": self._on_bus_refresh,
-            "job_progress": self._on_bus_refresh,
+            "job_progress": self._on_bus_job_progress,
             "job_completed": self._on_bus_refresh,
             "job.enqueued": self._on_bus_refresh,
             "job.removed": self._on_bus_refresh,
@@ -142,6 +144,20 @@ class AppPresenter(QObject):
                 break
 
     def _on_bus_refresh(self, *_args: Any) -> None:
+        self.refresh_jobs()
+
+    def _on_bus_job_progress(self, *args: Any) -> None:
+        payload = args[-1] if args else None
+        if isinstance(payload, dict):
+            job_id = str(payload.get("job_id") or "")
+            job = self._find_job(job_id) if job_id else None
+            if job is not None:
+                if "completed_chunks" in payload:
+                    job.completed_chunks = int(payload["completed_chunks"])
+                if "total_chunks" in payload:
+                    job.total_chunks = int(payload["total_chunks"])
+                self.emit_job_updated(job)
+                return
         self.refresh_jobs()
 
     def _on_bus_jobs_updated(self, *args: Any) -> None:
@@ -218,12 +234,31 @@ class AppPresenter(QObject):
         if self._orchestrator is not None:
             getattr(self._orchestrator, "wake", lambda: None)()
 
+    def is_pause_pending(self, job_id: str) -> bool:
+        if job_id in self._pending_pause_jobs:
+            return True
+        if self._orchestrator is not None and hasattr(self._orchestrator, "is_pause_requested"):
+            return bool(self._orchestrator.is_pause_requested(job_id))
+        return False
+
+    def is_global_pause_requested(self) -> bool:
+        if self._orchestrator is not None and hasattr(self._orchestrator, "is_globally_paused"):
+            return bool(self._orchestrator.is_globally_paused)
+        return False
+
+    def _sync_pending_pauses(self, jobs: Sequence[Job]) -> None:
+        active_running = {job.id for job in jobs if job.status == JobStatus.RUNNING}
+        self._pending_pause_jobs.intersection_update(active_running)
+
     def emit_jobs_updated(self, jobs: Sequence[Job]) -> None:
         self._jobs = list(jobs)
+        self._sync_pending_pauses(self._jobs)
         self.jobs_updated.emit(list(self._jobs))
         self._emit_etas()
 
     def emit_job_updated(self, job: Job) -> None:
+        if job.status != JobStatus.RUNNING:
+            self._pending_pause_jobs.discard(job.id)
         replaced = False
         for idx, existing in enumerate(self._jobs):
             if existing.id == job.id:
@@ -233,6 +268,7 @@ class AppPresenter(QObject):
         if not replaced:
             self._jobs.append(job)
         self.job_updated.emit(job)
+        self._emit_etas()
         self._emit_etas()
 
     def emit_metrics(self, metrics: RuntimeMetrics) -> None:
@@ -347,11 +383,18 @@ class AppPresenter(QObject):
     def pause_resume_job(self, job_id: str) -> None:
         job = self._find_job(job_id)
         was_paused = job is not None and job.status == JobStatus.PAUSED
+        if not was_paused and job_id in self._pending_pause_jobs:
+            return
         if self._orchestrator is not None:
             if was_paused and hasattr(self._orchestrator, "resume_job"):
+                self._pending_pause_jobs.discard(job_id)
+                self.pause_pending_changed.emit(job_id, False)
                 self._orchestrator.resume_job(job_id)
                 self._wake_orchestrator()
             elif hasattr(self._orchestrator, "pause_job"):
+                if job is not None and job.status == JobStatus.RUNNING:
+                    self._pending_pause_jobs.add(job_id)
+                    self.pause_pending_changed.emit(job_id, True)
                 self._orchestrator.pause_job(job_id)
                 self._eta_estimator.mark_paused(job_id)
             self.refresh_jobs()
@@ -364,6 +407,7 @@ class AppPresenter(QObject):
             elif hasattr(self._control_use_case, "pause_job"):
                 self._control_use_case.pause_job(job_id)
             if was_paused:
+                self._pending_pause_jobs.discard(job_id)
                 self._wake_orchestrator()
             else:
                 self._eta_estimator.mark_paused(job_id)
