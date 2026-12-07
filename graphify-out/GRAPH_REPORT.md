@@ -6,12 +6,12 @@
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .toml 1, .qss 1)
 
 ## Summary
-- 1477 nodes · 3624 edges · 92 communities (50 shown, 42 thin omitted)
-- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 588 edges (avg confidence: 0.9)
+- 1477 nodes · 3626 edges · 90 communities (50 shown, 40 thin omitted)
+- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 590 edges (avg confidence: 0.9)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `105ed823`
+- Built from commit: `503f60e4`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -81,18 +81,16 @@
 - AGENT.md
 - .__init__
 - test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration
-- ImportTxtUseCase
-- AppContainer
 - get_app_icon
 - QueueListWidget
 
 ## God Nodes (most connected - your core abstractions)
 1. `Job` - 67 edges
 2. `Chunk` - 59 edges
-3. `ValidationError` - 45 edges
-4. `MainWindow` - 44 edges
+3. `MainWindow` - 45 edges
+4. `ValidationError` - 45 edges
 5. `JobStatus` - 43 edges
-6. `AppPresenter` - 41 edges
+6. `AppPresenter` - 42 edges
 7. `JobOrchestrator` - 37 edges
 8. `RuntimeMetrics` - 36 edges
 9. `SqliteJobRepository` - 33 edges
@@ -113,7 +111,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (92 total, 42 thin omitted)
+## Communities (90 total, 40 thin omitted)
 
 ### Community 0 - "read-aloud-v-2"
 Cohesion: 0.50
@@ -208,8 +206,8 @@ Cohesion: 0.14
 Nodes (3): SubprocessWorkerHost, test_worker_host_graceful_shutdown_and_resource_monitor(), test_worker_host_sigkill_kills_stubborn_process_group_within_3s()
 
 ### Community 44 - "downloader.py"
-Cohesion: 0.06
-Nodes (20): build_chatterbox_manifest(), build_piper_manifest(), _DownloadCancelled, DownloadFileSpec, _extract_sha256_header(), _safe_target_path(), _TrustedHttpsRedirectHandler, TrustedModelDownloader (+12 more)
+Cohesion: 0.05
+Nodes (21): build_chatterbox_manifest(), build_piper_manifest(), _DownloadCancelled, DownloadFileSpec, _extract_sha256_header(), _safe_target_path(), _TrustedHttpsRedirectHandler, TrustedModelDownloader (+13 more)
 
 ### Community 45 - "test_ffmpeg_processor.py"
 Cohesion: 0.22
@@ -220,8 +218,8 @@ Cohesion: 0.11
 Nodes (8): 3. Open/Closed TTS Plugin Contract & Single-Active-Engine Orchestration, _engine_binding_key(), _resolve_device_label(), TtsEnginePlugin, EngineRegistry, create_engine_registry(), test_tts_adapter_contract(), test_engine_registry_register_and_entry_points_discovery()
 
 ### Community 48 - "QueueService"
-Cohesion: 0.18
-Nodes (3): QueueService, ReorderQueueUseCase, test_import_enqueue_snapshot_immutability_and_reorder()
+Cohesion: 0.12
+Nodes (6): QueueService, ImportedText, ImportTxtUseCase, ReorderQueueUseCase, build_container(), test_import_enqueue_snapshot_immutability_and_reorder()
 
 ### Community 51 - "_RecordingPlugin"
 Cohesion: 0.11
@@ -240,8 +238,8 @@ Cohesion: 0.23
 Nodes (4): SingleInstanceLock, main(), test_e2e_main_bootstrap_container_and_duplicate_instance_exit(), test_single_instance_lock_rejects_duplicate_and_releases()
 
 ### Community 55 - "JobRepositoryPort"
-Cohesion: 0.22
-Nodes (5): Hexagonal Architecture Overview, EventBus, RecoveryService, JobRepositoryPort, build_container()
+Cohesion: 0.29
+Nodes (4): Hexagonal Architecture Overview, EventBus, RecoveryService, JobRepositoryPort
 
 ### Community 59 - "resource_monitor.py"
 Cohesion: 0.17
@@ -318,21 +316,21 @@ Nodes (3): test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration(
 ## Knowledge Gaps
 - **2 isolated node(s):** `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)`
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 543 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **42 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **40 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Chunk` connect `Chunk` to `Job`, `_FourthMockPipeline`, `main.py`, `TextChunker`, `chunker.py`, `Chunk`, `SingleGpuSlotLock`, `TtsEnginePlugin`, `TtsPipeline`, `FatalError`, `_RecordingPlugin`, `ChatterboxPipeline`, `JobRepositoryPort`, `ImportTxtUseCase`, `edge/pipeline.py`, `_FourthMockPlugin`?**
-  _High betweenness centrality (0.078) - this node is a cross-community bridge._
+- **Why does `Chunk` connect `Chunk` to `Job`, `main.py`, `TextChunker`, `chunker.py`, `Chunk`, `SingleGpuSlotLock`, `TtsEnginePlugin`, `TtsPipeline`, `QueueService`, `FatalError`, `_RecordingPlugin`, `ChatterboxPipeline`, `JobRepositoryPort`, `_FourthMockPipeline`, `edge/pipeline.py`, `_FourthMockPlugin`?**
+  _High betweenness centrality (0.083) - this node is a cross-community bridge._
 - **Are the 14 inferred relationships involving `Job` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Job` has 14 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `AppPresenter` connect `AppPresenter` to `EngineSnapshot`, `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager`, `main.py`, `MainWindow`, `downloader.py`, `SingleInstanceLock`, `JobRepositoryPort`, `main_window.py`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
+- **Why does `Job` connect `Job` to `AppPresenter`, `ValidationError`, `EngineSnapshot`, `Chunk`, `main.py`, `Chunk`, `TtsEnginePlugin`, `JobOrchestrator`, `TtsPipeline`, `QueueService`, `QueueListWidget`, `_RecordingPlugin`, `.__init__`, `JobRepositoryPort`, `test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration`, `JobCardWidget`, `main_window.py`?**
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
 - **Are the 24 inferred relationships involving `Chunk` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Chunk` has 24 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
