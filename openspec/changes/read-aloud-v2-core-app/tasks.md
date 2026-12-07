@@ -2,15 +2,15 @@
 
 ## 1. Project Scaffold, Dependencies & XDG Foundations
 
-- [ ] 1.1 Create the Hexagonal package layout under `src/read_aloud/` (`domain/`, `application/`, `infrastructure/`, `ui/`) and test directories under `tests/` (`unit/`, `contract/`, `e2e/`, `memory/`, `ui/`), and verify `poetry run python -c "import read_aloud"` succeeds.
-- [ ] 1.2 Add core runtime dependencies (`edge-tts==7.4.2`, `psutil`, `python-ulid`, `pynvml`) and dev test dependencies (`pytest`, `pytest-asyncio`, `pytest-qt`, `pytest-timeout`, `Pillow`) to `pyproject.toml` on Python 3.15.2, and verify `poetry install` and `poetry run pytest --version` pass.
-- [ ] 1.3 Implement XDG path resolution (`read-aloud-v2` namespace), single-instance lock (`$XDG_RUNTIME_DIR/read-aloud-v2.lock`), and rotating redacted JSONL logger (`~/.local/state/read-aloud-v2/logs/app.jsonl`), and verify with unit tests covering duplicate-instance rejection and book-text/PII redaction.
+- [x] 1.1 Create the Hexagonal package layout under `src/read_aloud/` (`domain/`, `application/`, `infrastructure/`, `ui/`) and test directories under `tests/` (`unit/`, `contract/`, `e2e/`, `memory/`, `ui/`), and verify `poetry run python -c "import read_aloud"` succeeds.
+- [x] 1.2 Add core runtime dependencies (`edge-tts==7.4.2`, `psutil`, `python-ulid`, `pynvml`) and dev test dependencies (`pytest`, `pytest-asyncio`, `pytest-qt`, `pytest-timeout`, `Pillow`) to `pyproject.toml` on Python 3.15.2, and verify `poetry install` and `poetry run pytest --version` pass.
+- [x] 1.3 Implement XDG path resolution (`read-aloud-v2` namespace), single-instance lock (`$XDG_RUNTIME_DIR/read-aloud-v2.lock`), and rotating redacted JSONL logger (`~/.local/state/read-aloud-v2/logs/app.jsonl`), and verify with unit tests covering duplicate-instance rejection and book-text/PII redaction.
 
 ## 2. Domain Layer, Validation & Fixed TextChunker
 
-- [ ] 2.1 Implement pure domain entities (`Job`, `Chunk`, `JobStatus` including `CANCELLING`, `RuntimeMetrics`, `EngineSnapshot`), configs (`AppConfig`, `ExportConfig` with no chunk-size override), error hierarchy (`ValidationError`, `TransientError`, `FatalError`, `OomError`, `StorageError`), and ports (`TtsEnginePlugin`, `TtsPipeline`, `JobRepositoryPort`, `AudioProcessorPort`, `MonitorPort`), and verify zero `PySide6` or TTS SDK imports via an AST/import unit test.
-- [ ] 2.2 Implement TXT file encoding/content validator (UTF-8 and CP1251 decoding; reject missing, unreadable, empty, whitespace-only, or binary files) and verify with unit tests covering valid UTF-8/CP1251 and every invalid input case.
-- [ ] 2.3 Implement deterministic `TextChunker` locked to 200–250 characters with sentence-boundary preservation (`.`, `!`, `?`, `…`), abbreviation/decimal/date/quote protection, clause/word fallback for oversized sentences, and paragraph-end markers, and verify with unit tests across Ukrainian, Russian, English, and German fixtures.
+- [x] 2.1 Implement pure domain entities (`Job`, `Chunk`, `JobStatus` including `CANCELLING`, `RuntimeMetrics`, `EngineSnapshot`), configs (`AppConfig`, `ExportConfig` with no chunk-size override), error hierarchy (`ValidationError`, `TransientError`, `FatalError`, `OomError`, `StorageError`), and ports (`TtsEnginePlugin`, `TtsPipeline`, `JobRepositoryPort`, `AudioProcessorPort`, `MonitorPort`), and verify zero `PySide6` or TTS SDK imports via an AST/import unit test.
+- [x] 2.2 Implement TXT file encoding/content validator (UTF-8 and CP1251 decoding; reject missing, unreadable, empty, whitespace-only, or binary files) and verify with unit tests covering valid UTF-8/CP1251 and every invalid input case.
+- [x] 2.3 Implement deterministic `TextChunker` locked to 200–250 characters with sentence-boundary preservation (`.`, `!`, `?`, `…`), abbreviation/decimal/date/quote protection, clause/word fallback for oversized sentences, and paragraph-end markers, and verify with unit tests across Ukrainian, Russian, English, and German fixtures.
 
 ## 3. Persistence, ULID Workspaces, Crash Recovery & Audio Export
 

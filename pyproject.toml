@@ -1,16 +1,42 @@
 [project]
 name = "read-aloud-v-2"
 version = "0.1.0"
-description = ""
+description = "Crash-recoverable Linux/Ubuntu desktop audiobook generator"
 authors = [
     {name = "Nerushev_Bohdan",email = "bogdannerushev@gmail.com"}
 ]
 requires-python = ">=3.15,<3.16"
 dependencies = [
-    "pyside6 (>=6.12.1,<7.0.0)"
+    "pyside6 (>=6.12.1,<7.0.0)",
+    "edge-tts (==7.4.2)",
+    "psutil (>=7.2.2,<8.0.0)",
+    "python-ulid (>=4.2.0,<5.0.0)",
+    "pynvml (>=13.0.1,<14.0.0)"
 ]
 
+[tool.poetry]
+packages = [{include = "read_aloud", from = "src"}]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "memory: OS-level RAM and process cleanup tests",
+    "gpu: NVIDIA GPU VRAM release tests",
+    "ui: Headless PySide6 UI geometry and rendering tests",
+    "e2e: End-to-end pipeline and crash recovery tests",
+]
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "pytest (>=9.2.0,<10.0.0)",
+    "pytest-asyncio (>=1.5.0,<2.0.0)",
+    "pytest-qt (>=4.5.0,<5.0.0)",
+    "pytest-timeout (>=2.4.0,<3.0.0)",
+    "pillow (>=13.0.0,<14.0.0)"
+]
