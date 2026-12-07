@@ -17,11 +17,52 @@ QWidget {
     background-color: #141619;
     color: #EDF0F5;
     font-family: "Noto Sans", "Ubuntu", "DejaVu Sans", sans-serif;
-    font-size: 13px;
+    font-size: 18px;
 }
 
-QMainWindow, QDialog {
+QMainWindow {
     background-color: #141619;
+}
+
+QDialog {
+    background-color: transparent;
+}
+
+QFrame#dialogSurface {
+    background-color: #1C1F24;
+    border: 1px solid #323843;
+    border-radius: 14px;
+}
+
+QFrame#dialogHeaderBar {
+    background-color: transparent;
+    border-bottom: 1px solid #323843;
+}
+
+QLabel#dialogTitleLabel {
+    font-size: 19px;
+    font-weight: 700;
+    color: #EDF0F5;
+    background-color: transparent;
+}
+
+QPushButton#dialogCloseBtn {
+    background-color: #252A32;
+    color: #98A2B3;
+    border: 1px solid #323843;
+    border-radius: 8px;
+    padding: 0px;
+    min-width: 30px;
+    max-width: 30px;
+    min-height: 30px;
+    max-height: 30px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+QPushButton#dialogCloseBtn:hover {
+    background-color: #323843;
+    color: #EDF0F5;
 }
 
 /* Focus Ring */
@@ -37,19 +78,28 @@ QCheckBox:focus {
 }
 
 /* Surfaces & Panes */
+QWidget#dialogContent {
+    background-color: transparent;
+    border: none;
+}
+
 QFrame#headerBar,
 QFrame#inspectorPane,
-QFrame#queuePane,
-QFrame#inspectorFooter {
+QFrame#queuePane {
     background-color: #1C1F24;
     border: 1px solid #323843;
+    border-radius: 12px;
 }
 
 QFrame#inspectorFooter {
+    background-color: #1C1F24;
+    border: 1px solid #323843;
     border-top: 1px solid #323843;
     border-left: none;
     border-right: none;
     border-bottom: none;
+    border-bottom-left-radius: 12px;
+    border-bottom-right-radius: 12px;
 }
 
 QScrollArea,
@@ -64,7 +114,7 @@ QFrame#inspectorPane QWidget {
 QFrame#inspectorPane QFrame#engineSettingsCard {
     background-color: #16191E;
     border: 1px solid #3D4552;
-    border-radius: 6px;
+    border-radius: 12px;
 }
 
 QFrame#inspectorPane QFrame#engineSettingsCard QStackedWidget,
@@ -123,46 +173,46 @@ QLabel {
 }
 
 QLabel[role="appTitle"] {
-    font-size: 16px;
+    font-size: 22px;
     font-weight: 700;
     color: #EDF0F5;
 }
 
 QLabel[role="paneHeading"] {
-    font-size: 14px;
+    font-size: 20px;
     font-weight: 600;
     color: #EDF0F5;
 }
 
 QLabel[role="secondary"] {
-    font-size: 12px;
+    font-size: 17px;
     color: #98A2B3;
 }
 
 QLabel[role="mono"] {
     font-family: "DejaVu Sans Mono", "Noto Mono", monospace;
-    font-size: 12px;
+    font-size: 17px;
     color: #98A2B3;
 }
 
 QLabel[role="monoPrimary"] {
     font-family: "DejaVu Sans Mono", "Noto Mono", monospace;
-    font-size: 12px;
+    font-size: 17px;
     color: #EDF0F5;
 }
 
 QLabel[role="error"] {
-    font-size: 12px;
+    font-size: 17px;
     color: #EF4444;
 }
 
 QLabel[role="success"] {
-    font-size: 12px;
+    font-size: 17px;
     color: #22C55E;
 }
 
 QLabel#weightsStatusIndicator {
-    font-size: 15px;
+    font-size: 21px;
     font-weight: 700;
     background-color: transparent;
 }
@@ -176,14 +226,14 @@ QLabel#weightsStatusIndicator[role="error"] {
 }
 
 QPushButton#engineInfoBtn {
-    border-radius: 12px;
+    border-radius: 15px;
     padding: 0px;
-    min-width: 24px;
-    max-width: 24px;
-    min-height: 24px;
-    max-height: 24px;
+    min-width: 30px;
+    max-width: 30px;
+    min-height: 30px;
+    max-height: 30px;
     font-family: "DejaVu Sans", "Noto Sans", sans-serif;
-    font-size: 12px;
+    font-size: 17px;
     font-weight: 700;
     color: #38BDF8;
     background-color: #252A32;
@@ -196,11 +246,11 @@ QPushButton#engineInfoBtn:hover {
 }
 
 QLabel#dangerBadge {
-    border-radius: 13px;
+    border-radius: 17px;
     background-color: #252A32;
     border: 1.5px solid #EF4444;
     color: #EF4444;
-    font-size: 14px;
+    font-size: 20px;
     font-weight: 700;
 }
 
@@ -212,9 +262,9 @@ QDoubleSpinBox {
     background-color: #252A32;
     color: #EDF0F5;
     border: 1px solid #323843;
-    border-radius: 4px;
-    padding: 4px 8px;
-    min-height: 26px;
+    border-radius: 8px;
+    padding: 5px 10px;
+    min-height: 34px;
 }
 
 QLineEdit:disabled,
@@ -232,51 +282,80 @@ QComboBox {
 QComboBox::drop-down {
     subcontrol-origin: padding;
     subcontrol-position: top right;
-    width: 24px;
+    width: 26px;
     border-left: 1px solid #323843;
     background-color: #252A32;
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
+    border-top-right-radius: 8px;
+    border-bottom-right-radius: 8px;
 }
 
 QComboBox::down-arrow {
     image: url(icons/chevron_down.svg);
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
 }
 
 QComboBox QAbstractItemView {
     background-color: #252A32;
     color: #EDF0F5;
     border: 1px solid #323843;
+    border-radius: 10px;
+    padding: 4px;
     selection-background-color: #E5A00D;
     selection-color: #141619;
 }
 
+QMenu {
+    background-color: #252A32;
+    color: #EDF0F5;
+    border: 1px solid #323843;
+    border-radius: 10px;
+    padding: 6px;
+}
+
+QMenu::item {
+    padding: 6px 14px;
+    border-radius: 6px;
+}
+
+QMenu::item:selected {
+    background-color: #E5A00D;
+    color: #141619;
+}
+
+QToolTip {
+    background-color: #252A32;
+    color: #EDF0F5;
+    border: 1px solid #323843;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 16px;
+}
+
 /* Explicit SpinBox Up/Down Buttons & Chevrons */
 QSpinBox, QDoubleSpinBox {
-    padding-right: 24px;
+    padding-right: 26px;
 }
 
 QSpinBox::up-button,
 QDoubleSpinBox::up-button {
     subcontrol-origin: border;
     subcontrol-position: top right;
-    width: 22px;
+    width: 24px;
     border-left: 1px solid #323843;
     border-bottom: 1px solid #323843;
     background-color: #252A32;
-    border-top-right-radius: 4px;
+    border-top-right-radius: 8px;
 }
 
 QSpinBox::down-button,
 QDoubleSpinBox::down-button {
     subcontrol-origin: border;
     subcontrol-position: bottom right;
-    width: 22px;
+    width: 24px;
     border-left: 1px solid #323843;
     background-color: #252A32;
-    border-bottom-right-radius: 4px;
+    border-bottom-right-radius: 8px;
 }
 
 QSpinBox::up-button:hover,
@@ -305,10 +384,10 @@ QPushButton {
     background-color: #252A32;
     color: #EDF0F5;
     border: 1px solid #323843;
-    border-radius: 4px;
-    padding: 5px 12px;
+    border-radius: 8px;
+    padding: 6px 14px;
     font-weight: 600;
-    min-height: 26px;
+    min-height: 34px;
 }
 
 QPushButton:hover {
@@ -361,18 +440,18 @@ QPushButton[variant="paused"]:hover {
 }
 
 QPushButton[variant="compact"] {
-    padding: 3px 8px;
-    min-height: 22px;
-    font-size: 12px;
+    padding: 4px 10px;
+    min-height: 28px;
+    font-size: 17px;
 }
 
 QPushButton#cardPauseResumeBtn {
     padding: 0px;
-    min-width: 30px;
-    max-width: 30px;
-    min-height: 24px;
-    max-height: 24px;
-    border-radius: 4px;
+    min-width: 36px;
+    max-width: 36px;
+    min-height: 30px;
+    max-height: 30px;
+    border-radius: 8px;
 }
 
 QPushButton#cardPauseResumeBtn[cardAction="pause"] {
@@ -397,20 +476,20 @@ QPushButton#cardPauseResumeBtn[cardAction="resume"]:hover {
 
 QPushButton#cardCancelBtn {
     padding: 0px;
-    min-width: 28px;
-    max-width: 28px;
-    min-height: 24px;
-    max-height: 24px;
-    font-size: 13px;
+    min-width: 34px;
+    max-width: 34px;
+    min-height: 30px;
+    max-height: 30px;
+    font-size: 18px;
     font-weight: 700;
-    border-radius: 4px;
+    border-radius: 8px;
 }
 
 /* Model Status Pill */
 QPushButton#modelStatusPill {
-    border-radius: 12px;
-    padding: 4px 12px;
-    font-size: 12px;
+    border-radius: 16px;
+    padding: 5px 14px;
+    font-size: 17px;
     font-weight: 600;
     background-color: #252A32;
     border: 1px solid #323843;
@@ -431,18 +510,18 @@ QPushButton#modelStatusPill[active="false"] {
 QProgressBar {
     background-color: #141619;
     border: 1px solid #323843;
-    border-radius: 3px;
+    border-radius: 7px;
     text-align: center;
     color: #EDF0F5;
     font-family: "DejaVu Sans Mono", "Noto Mono", monospace;
-    font-size: 11px;
-    max-height: 12px;
-    min-height: 10px;
+    font-size: 15px;
+    max-height: 18px;
+    min-height: 16px;
 }
 
 QProgressBar::chunk {
     background-color: #E5A00D;
-    border-radius: 2px;
+    border-radius: 6px;
 }
 
 QProgressBar[barVariant="completed"]::chunk {
@@ -466,13 +545,13 @@ QProgressBar[barVariant="info"]::chunk {
 QFrame#oomBanner {
     background-color: #252A32;
     border: 1.5px solid #EF4444;
-    border-radius: 4px;
+    border-radius: 12px;
 }
 
 QFrame#crashRecoveredBanner {
     background-color: #252A32;
     border: 1px solid #F59E0B;
-    border-radius: 4px;
+    border-radius: 12px;
 }
 
 /* Queue List & Job Cards */
@@ -491,7 +570,7 @@ QListWidget#queueList::item {
 QFrame#jobCard {
     background-color: #252A32;
     border: 1px solid #323843;
-    border-radius: 4px;
+    border-radius: 12px;
 }
 
 QFrame#jobCard QWidget#actionsSpacer {
@@ -510,17 +589,17 @@ QFrame#jobCard[failed="true"] {
 QLabel#engineBadge {
     background-color: #1C1F24;
     border: 1px solid #323843;
-    border-radius: 3px;
-    padding: 1px 6px;
-    font-size: 11px;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 15px;
     font-weight: 600;
     color: #EDF0F5;
 }
 
 QLabel#statusBadge {
-    border-radius: 3px;
-    padding: 1px 6px;
-    font-size: 11px;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 15px;
     font-weight: 600;
     background-color: #1C1F24;
     color: #98A2B3;
@@ -546,17 +625,17 @@ QLabel#statusBadge[status="FAILED"] {
 QFrame#metricsCard {
     background-color: #252A32;
     border: 1px solid #323843;
-    border-radius: 4px;
+    border-radius: 12px;
 }
 
 QPlainTextEdit#logsViewer {
     background-color: #141619;
     color: #EDF0F5;
     border: 1px solid #323843;
-    border-radius: 4px;
-    padding: 8px;
+    border-radius: 12px;
+    padding: 10px;
     font-family: "DejaVu Sans Mono", "Noto Mono", monospace;
-    font-size: 12px;
+    font-size: 17px;
     selection-background-color: #E5A00D;
     selection-color: #141619;
 }
@@ -564,13 +643,14 @@ QPlainTextEdit#logsViewer {
 /* Scrollbars */
 QScrollBar:vertical {
     background-color: #1C1F24;
-    width: 8px;
+    width: 10px;
     margin: 0px;
+    border-radius: 5px;
 }
 
 QScrollBar::handle:vertical {
     background-color: #323843;
-    border-radius: 4px;
+    border-radius: 5px;
     min-height: 24px;
 }
 

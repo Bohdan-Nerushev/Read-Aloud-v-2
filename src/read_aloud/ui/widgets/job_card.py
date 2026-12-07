@@ -119,8 +119,8 @@ class JobCardWidget(QFrame):
 
         self.pause_resume_btn = QPushButton("")
         self.pause_resume_btn.setObjectName("cardPauseResumeBtn")
-        self.pause_resume_btn.setFixedSize(30, 24)
-        self.pause_resume_btn.setIconSize(QSize(13, 13))
+        self.pause_resume_btn.setFixedSize(36, 30)
+        self.pause_resume_btn.setIconSize(QSize(16, 16))
         self.pause_resume_btn.setCursor(Qt.CursorShape.PointingHandCursor)
 
         self.retry_btn = QPushButton("Retry")
@@ -129,7 +129,7 @@ class JobCardWidget(QFrame):
         self.cancel_btn = QPushButton("✕")
         self.cancel_btn.setObjectName("cardCancelBtn")
         self.cancel_btn.setProperty("variant", "danger")
-        self.cancel_btn.setFixedSize(28, 24)
+        self.cancel_btn.setFixedSize(34, 30)
         self.cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_btn.setToolTip("Cancel and delete intermediate files")
 

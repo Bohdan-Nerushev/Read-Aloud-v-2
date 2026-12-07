@@ -8,7 +8,6 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
@@ -17,13 +16,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from read_aloud.ui.dialogs.base import RoundedDialog
 from read_aloud.ui.widgets.elided_label import ElidedLabel
 
 EMPTY_LOG_PLACEHOLDER = "No log entries yet."
 _MAX_LOG_READ_BYTES = 256 * 1024
 
 
-class LogsDialog(QDialog):
+class LogsDialog(RoundedDialog):
     """Single-instance dialog displaying live application log contents."""
 
     def __init__(
@@ -38,11 +38,11 @@ class LogsDialog(QDialog):
         self._last_text: str | None = None
 
         self.setWindowTitle("Application Logs")
-        self.setMinimumSize(680, 460)
-        self.resize(780, 520)
+        self.setMinimumSize(760, 520)
+        self.resize(860, 580)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(18, 16, 18, 16)
+        root = QVBoxLayout(self.content_widget)
+        root.setContentsMargins(18, 14, 18, 18)
         root.setSpacing(10)
 
         heading = QLabel("Application logs")
@@ -61,7 +61,9 @@ class LogsDialog(QDialog):
             Qt.TextInteractionFlag.TextSelectableByMouse
             | Qt.TextInteractionFlag.TextSelectableByKeyboard
         )
-        self.viewer.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        fixed_font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+        fixed_font.setPixelSize(17)
+        self.viewer.setFont(fixed_font)
         root.addWidget(self.viewer, 1)
 
         buttons = QHBoxLayout()

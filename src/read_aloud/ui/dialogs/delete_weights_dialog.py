@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -13,28 +12,30 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from read_aloud.ui.dialogs.base import RoundedDialog
 
-class DeleteWeightsDialog(QDialog):
+
+class DeleteWeightsDialog(RoundedDialog):
     """Warns before deleting downloaded model weights; defaults focus to Cancel."""
 
     def __init__(self, target_label: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Delete Model Weights")
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(560)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 18, 20, 18)
+        root = QVBoxLayout(self.content_widget)
+        root.setContentsMargins(20, 16, 20, 20)
         root.setSpacing(14)
 
         # Header row with warning badge + title
         header_row = QHBoxLayout()
         header_row.setContentsMargins(0, 0, 0, 0)
-        header_row.setSpacing(10)
+        header_row.setSpacing(12)
 
         badge = QLabel("!")
         badge.setObjectName("dangerBadge")
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedSize(26, 26)
+        badge.setFixedSize(34, 34)
 
         self.heading_label = QLabel("Delete downloaded model weights?")
         self.heading_label.setProperty("role", "paneHeading")

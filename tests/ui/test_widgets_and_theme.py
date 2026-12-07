@@ -72,6 +72,10 @@ def test_dark_workstation_qss_tokens_fonts_spinbox_and_focus_ring() -> None:
     assert "border: 2px solid #E5A00D;" in qss
     assert "outline: none;" in qss
     assert "combobox-popup: 0;" in qss
+    assert "font-size: 18px;" in qss
+    assert "border-radius: 14px;" in qss
+    assert "border-radius: 12px;" in qss
+    assert "border-radius: 10px;" in qss
 
     for selector in (
         "QSpinBox::up-button",
@@ -392,7 +396,7 @@ def test_queue_list_and_job_card_states(qtbot) -> None:
 
     assert not queue.empty_label.isVisible()
     assert queue.list_widget.count() == 2
-    assert queue.list_widget.item(0).sizeHint() == JOB_CARD_ITEM_SIZE == QSize(0, 98)
+    assert queue.list_widget.item(0).sizeHint() == JOB_CARD_ITEM_SIZE == QSize(0, 122)
 
     running_card: JobCardWidget | None = queue.card_for("job-1")
     failed_card: JobCardWidget | None = queue.card_for("job-2")
@@ -410,7 +414,7 @@ def test_queue_list_and_job_card_states(qtbot) -> None:
     assert running_card.pause_resume_btn.text() == ""
     assert not running_card.pause_resume_btn.icon().isNull()
     assert running_card.pause_resume_btn.property("cardAction") == "pause"
-    assert running_card.pause_resume_btn.width() <= 32
+    assert running_card.pause_resume_btn.width() <= 40
     assert running_card.pause_resume_btn.geometry().right() < running_card.cancel_btn.geometry().left()
     assert running_card.cancel_btn.text() == "✕"
     assert running_card.cancel_btn.objectName() == "cardCancelBtn"

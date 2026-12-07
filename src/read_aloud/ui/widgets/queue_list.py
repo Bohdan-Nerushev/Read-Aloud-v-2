@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 from read_aloud.domain.models import Job
 from read_aloud.ui.widgets.job_card import JobCardWidget
 
-JOB_CARD_ITEM_SIZE = QSize(0, 98)
+JOB_CARD_ITEM_SIZE = QSize(0, 122)
 
 
 class QueueListWidget(QWidget):

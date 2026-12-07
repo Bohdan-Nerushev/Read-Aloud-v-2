@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
@@ -14,8 +13,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from read_aloud.ui.dialogs.base import RoundedDialog
 
-class EngineRequirementsDialog(QDialog):
+
+class EngineRequirementsDialog(RoundedDialog):
     """Displays structured hardware and runtime requirements for a selected local TTS engine."""
 
     def __init__(
@@ -27,10 +28,10 @@ class EngineRequirementsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setMinimumWidth(500)
+        self.setMinimumWidth(620)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(18, 16, 18, 16)
+        root = QVBoxLayout(self.content_widget)
+        root.setContentsMargins(18, 14, 18, 18)
         root.setSpacing(12)
 
         self.heading_label = QLabel()

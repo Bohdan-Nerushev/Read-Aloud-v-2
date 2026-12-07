@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -13,28 +12,30 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from read_aloud.ui.dialogs.base import RoundedDialog
 
-class CancelJobDialog(QDialog):
+
+class CancelJobDialog(RoundedDialog):
     """Confirms job cancellation and intermediate chunk cleanup; defaults focus to Keep Job."""
 
     def __init__(self, job_title: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Cancel Synthesis Job")
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(560)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 18, 20, 18)
+        root = QVBoxLayout(self.content_widget)
+        root.setContentsMargins(20, 16, 20, 20)
         root.setSpacing(14)
 
         # Header row with danger badge + title
         header_row = QHBoxLayout()
         header_row.setContentsMargins(0, 0, 0, 0)
-        header_row.setSpacing(10)
+        header_row.setSpacing(12)
 
         badge = QLabel("!")
         badge.setObjectName("dangerBadge")
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedSize(26, 26)
+        badge.setFixedSize(34, 34)
 
         self.heading_label = QLabel("Cancel synthesis job?")
         self.heading_label.setProperty("role", "paneHeading")

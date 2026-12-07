@@ -71,7 +71,7 @@ class HybridWeightsWidget(QWidget):
         self.status_indicator = QLabel("")
         self.status_indicator.setObjectName("weightsStatusIndicator")
         self.status_indicator.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.status_indicator.setFixedWidth(22)
+        self.status_indicator.setFixedWidth(26)
         self.status_indicator.setProperty("role", "secondary")
 
         self._idle_spacer = QWidget()
@@ -86,7 +86,7 @@ class HybridWeightsWidget(QWidget):
         self.progress_bar.setProperty("barVariant", "info")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
-        self.progress_bar.setFixedHeight(14)
+        self.progress_bar.setFixedHeight(18)
         self.progress_bar.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Fixed,

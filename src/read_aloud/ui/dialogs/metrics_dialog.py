@@ -5,7 +5,6 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
-    QDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
@@ -16,9 +15,10 @@ from PySide6.QtWidgets import (
 )
 
 from read_aloud.domain.models import RuntimeMetrics, SystemResources
+from read_aloud.ui.dialogs.base import RoundedDialog
 
 
-class LocalModelMetricsDialog(QDialog):
+class LocalModelMetricsDialog(RoundedDialog):
     """Displays live local TTS worker telemetry, system resources, and unload control."""
 
     unload_requested = Signal()
@@ -34,11 +34,11 @@ class LocalModelMetricsDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Local Model Settings & System Monitor")
-        self.setMinimumSize(580, 500)
-        self.resize(640, 540)
+        self.setMinimumSize(680, 590)
+        self.resize(740, 640)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(18, 16, 18, 16)
+        root = QVBoxLayout(self.content_widget)
+        root.setContentsMargins(18, 14, 18, 18)
         root.setSpacing(12)
 
         # Section 1: Local Model Runtime Telemetry

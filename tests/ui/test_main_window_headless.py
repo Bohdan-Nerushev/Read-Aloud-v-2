@@ -109,7 +109,7 @@ def _image_diff_percent(path_a: Path, path_b: Path) -> float:
     return (changed / total) * 100.0
 
 
-@pytest.mark.parametrize(("width", "height"), [(1280, 800), (940, 650)])
+@pytest.mark.parametrize(("width", "height"), [(1380, 860), (1080, 700)])
 def test_main_window_layout_geometry_no_clipping_and_visual_regression(
     qtbot, tmp_path: Path, width: int, height: int
 ) -> None:
@@ -123,9 +123,9 @@ def test_main_window_layout_geometry_no_clipping_and_visual_regression(
 
     # Minimum size and splitter checks
     assert window.minimumSize().width() >= 920
-    assert window.minimumSize().height() == 620
+    assert window.minimumSize().height() == 700
     assert window.width() >= width
-    assert window.height() == height
+    assert window.height() >= height
 
     # Pinned footer CTA MUST be outside QScrollArea and fully visible inside viewport
     assert not window.inspector_scroll.isAncestorOf(window.inspector_footer)

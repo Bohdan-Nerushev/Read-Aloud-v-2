@@ -78,8 +78,8 @@ class MainWindow(QMainWindow):
         icon = get_app_icon()
         if not icon.isNull():
             self.setWindowIcon(icon)
-        self.setMinimumSize(920, 620)
-        self.resize(1280, 800)
+        self.setMinimumSize(1080, 700)
+        self.resize(1380, 860)
         self.setStyleSheet(load_dark_workstation_qss())
 
         self.presenter = presenter or AppPresenter(parent=self)
@@ -357,7 +357,7 @@ class MainWindow(QMainWindow):
     def _enforce_splitter_minimums(self) -> None:
         """Prevent inspector/queue panes from shrinking past their minimum content width."""
         content_min = self._inspector_scroll_content.minimumSizeHint().width()
-        safe_inspector_min = max(420, content_min + 12)
+        safe_inspector_min = max(460, content_min + 28)
         self.inspector_pane.setMinimumWidth(safe_inspector_min)
         min_window_width = safe_inspector_min + self.queue_pane.minimumWidth() + 36
         if min_window_width > self.minimumWidth():
