@@ -1,17 +1,17 @@
 # Graph Report - Read-Aloud-v-2  (2026-12-07)
 
 ## Corpus Check
-- 108 files · ~48,181 words
+- 108 files · ~48,188 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .toml 1, .qss 1)
 
 ## Summary
-- 1477 nodes · 3626 edges · 90 communities (50 shown, 40 thin omitted)
+- 1478 nodes · 3627 edges · 81 communities (46 shown, 35 thin omitted)
 - Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 590 edges (avg confidence: 0.9)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0e09156e`
+- Built from commit: `2cf4030f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -27,16 +27,15 @@
 - test_engine_panels.py
 - ADDED Requirements
 - chunker.py
-- Chunk
+- SqliteJobRepository
 - Proposal
-- test_architecture_boundaries.py
+- errors.py
 - JobOrchestrator
-- jsonl_logger.py
+- main.py
 - pytest
 - ffmpeg_processor.py
 - edge/pipeline.py
-- PiperPlugin
-- main_window.py
+- test_orchestrator.py
 - ffmpeg_processor.py
 - AppPresenter
 - ValidationError
@@ -44,19 +43,19 @@
 - MainWindow
 - downloader.py
 - test_ffmpeg_processor.py
+- EngineRegistry
+- SingleGpuSlotLock
 - TtsEnginePlugin
-- FatalError
-- QueueService
 - HybridWeightsWidget
 - _RecordingPlugin
 - ChatterboxPipeline
 - install.sh
-- SingleInstanceLock
-- JobRepositoryPort
+- JobStatus
+- EdgeSettingsPanel
 - _FourthMockPipeline
+- EngineSettingsPanel
 - ChatterboxPlugin
 - resource_monitor.py
-- JobCardWidget
 - update.sh
 - test_widgets_and_theme.py
 - _FourthMockPlugin
@@ -66,23 +65,18 @@
 - EngineSnapshot
 - ExportConfig
 - 5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager
-- main.py
+- models.py
 - uninstall.sh
 - ChatterboxSettingsPanel
 - TextChunker
-- .register
-- SingleGpuSlotLock
+- EngineSettingsRegistry
 - test_event_bus_subscribe_wildcard_and_unsubscribe
-- test_main_window_headless.py
 - TtsPipeline
-- redact_value
-- worker_host.py
 - ValidatedTextLike
 - AGENT.md
-- .__init__
-- test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration
-- get_app_icon
-- QueueListWidget
+- ElidedLabel
+- orchestrator.py
+- EngineSnapshot
 
 ## God Nodes (most connected - your core abstractions)
 1. `Job` - 67 edges
@@ -97,21 +91,21 @@
 10. `FatalError` - 33 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `4. Engine-Specific Pipelines` --references--> `OomError`  [INFERRED]
+  openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/domain/errors.py
 - `Risks / Trade-offs` --references--> `RecoveryService`  [INFERRED]
   openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/application/recovery_service.py
 - `9. Verification & Testing Architecture` --references--> `TextChunker`  [INFERRED]
   openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/domain/chunker.py
-- `Hexagonal Architecture Overview` --references--> `JobOrchestrator`  [INFERRED]
-  README.md → src/read_aloud/application/orchestrator.py
-- `Hexagonal Architecture Overview` --references--> `QueueService`  [INFERRED]
-  README.md → src/read_aloud/application/queue_service.py
-- `Hexagonal Architecture Overview` --references--> `TextChunker`  [INFERRED]
-  README.md → src/read_aloud/domain/chunker.py
+- `2. Domain Layer, Validation & Fixed TextChunker` --references--> `StorageError`  [INFERRED]
+  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/domain/errors.py
+- `3. Persistence, ULID Workspaces, Crash Recovery & Audio Export` --references--> `SqliteJobRepository`  [INFERRED]
+  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/infrastructure/persistence/sqlite_repo.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (90 total, 40 thin omitted)
+## Communities (81 total, 35 thin omitted)
 
 ### Community 0 - "read-aloud-v-2"
 Cohesion: 0.50
@@ -134,12 +128,12 @@ Cohesion: 0.12
 Nodes (15): ADDED Requirements, Purpose, Requirement: File Display, Output Directory Selection, and Queue Controls, Requirement: Headless PySide6 Visual and Geometry Verification, Requirement: Hybrid Local Model Weights Management in UI, Requirement: Local Model Status Indicator and Detailed Metrics Dialog, Requirement: Pluggable Engine Selector and Engine-Specific Settings Panels, Requirement: Single Dark Audio Workstation Visual Theme (+7 more)
 
 ### Community 5 - "Chunk"
-Cohesion: 0.16
-Nodes (4): _chunk_file_is_valid(), WorkspacePort, EnqueueJobUseCase, Chunk
+Cohesion: 0.08
+Nodes (13): 2. Domain Layer, Validation & Fixed TextChunker, Hexagonal Architecture Overview, EventBus, _chunk_file_is_valid(), RecoveryReport, RecoveryService, WorkspacePort, EnqueueJobUseCase (+5 more)
 
 ### Community 6 - "Decisions"
-Cohesion: 0.17
-Nodes (11): 1. Python Runtime Split (Verified 2026-12-07), 2. Hexagonal Architecture & Package Layout, 5. Ephemeral OS Processes & Guaranteed Zero RAM/VRAM Release, 6. Fixed TextChunker, SQLite WAL, ULID Workspaces, and FFmpeg Export, 8. Ubuntu XDG Packaging & Hybrid Weight Management, 9. Verification & Testing Architecture, Context, Decisions (+3 more)
+Cohesion: 0.15
+Nodes (12): 1. Python Runtime Split (Verified 2026-12-07), 2. Hexagonal Architecture & Package Layout, 4. Engine-Specific Pipelines, 5. Ephemeral OS Processes & Guaranteed Zero RAM/VRAM Release, 6. Fixed TextChunker, SQLite WAL, ULID Workspaces, and FFmpeg Export, 8. Ubuntu XDG Packaging & Hybrid Weight Management, 9. Verification & Testing Architecture, Context (+4 more)
 
 ### Community 7 - "Requirement: Fixed Sentence-Preserving Text Chunking"
 Cohesion: 0.13
@@ -154,96 +148,88 @@ Cohesion: 0.14
 Nodes (13): ADDED Requirements, Purpose, Requirement: Atomic Update with Automatic Rollback, Requirement: Resource Monitoring and Redacted JSONL Logging, Requirement: Safe Uninstallation Preserving User Audiobooks, Requirement: Standard Ubuntu XDG Directory Layout, Requirement: User-Local Ubuntu Installation Script, Scenario: Launching a second application instance (+5 more)
 
 ### Community 10 - "chunker.py"
-Cohesion: 0.19
+Cohesion: 0.20
 Nodes (7): _extract_preceding_token(), _find_clause_split(), _find_word_split(), _next_non_space_index(), _should_keep_together(), _split_oversized_sentence(), _split_sentences()
 
-### Community 11 - "Chunk"
-Cohesion: 0.06
-Nodes (23): 1. Project Scaffold, Dependencies & XDG Foundations, 3. Persistence, ULID Workspaces, Crash Recovery & Audio Export, 6. Ubuntu XDG Lifecycle Scripts & Documentation, 7. End-to-End, RAM/VRAM Release & Headless UI Integration Verification, Tasks, StorageError, ChunkStatus, _row_to_chunk() (+15 more)
+### Community 11 - "SqliteJobRepository"
+Cohesion: 0.13
+Nodes (9): StorageError, SqliteJobRepository, _utc_now_iso(), test_import_enqueue_snapshot_immutability_and_reorder(), test_recovery_service_reconciles_mid_job_crash_and_tmp_files(), _make_job(), test_job_and_chunk_crud_snapshot_and_cascade_delete(), test_queue_ordering_and_app_state_persist_across_reopen() (+1 more)
 
 ### Community 12 - "Proposal"
 Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 13 - "test_architecture_boundaries.py"
-Cohesion: 0.24
-Nodes (5): AppConfig, _iter_imported_modules(), test_domain_and_application_have_zero_ui_or_tts_sdk_imports(), test_domain_configs_lock_chunk_bounds_without_override(), test_job_status_contains_all_required_states()
-
-### Community 15 - "jsonl_logger.py"
-Cohesion: 0.17
-Nodes (4): configure_jsonl_logger(), RedactingJsonlFormatter, test_jsonl_logger_redacts_book_text_secrets_and_home_paths(), test_jsonl_logger_rotates_on_max_bytes()
+### Community 13 - "errors.py"
+Cohesion: 0.14
+Nodes (6): InstanceAlreadyRunningError, ReadAloudError, TransientError, classify_edge_error(), _extract_http_status(), _extract_retry_after()
 
 ### Community 16 - "pytest"
-Cohesion: 0.18
-Nodes (11): _decode_utf8_or_cp1251(), _reject_binary_bytes(), validate_and_read_txt(), ValidatedText, test_rejects_binary_nul_control_and_undecodable_bytes(), test_rejects_empty_and_whitespace_only_files(), test_rejects_missing_and_directory_paths(), test_rejects_unreadable_file() (+3 more)
+Cohesion: 0.08
+Nodes (19): atomic_write_bytes(), atomic_write_text(), JobWorkspaceManager, _decode_utf8_or_cp1251(), _reject_binary_bytes(), validate_and_read_txt(), ValidatedText, test_rejects_binary_nul_control_and_undecodable_bytes() (+11 more)
 
 ### Community 25 - "ffmpeg_processor.py"
-Cohesion: 0.14
-Nodes (6): TransientError, _append_silence_wav_atomic(), FfmpegAudioProcessor, _fsync_file(), _resolve_collision_safe_path(), _sanitize_stem()
+Cohesion: 0.18
+Nodes (5): _append_silence_wav_atomic(), FfmpegAudioProcessor, _fsync_file(), _resolve_collision_safe_path(), _sanitize_stem()
 
 ### Community 26 - "edge/pipeline.py"
-Cohesion: 0.06
-Nodes (8): classify_edge_error(), EdgePipeline, _run_all(), _task(), _extract_http_status(), _extract_retry_after(), EdgePlugin, create_pipeline()
-
-### Community 31 - "main_window.py"
 Cohesion: 0.08
-Nodes (4): EngineSettingsPanel, create_default_registry(), EngineSettingsRegistry, ElidedLabel
+Nodes (5): EdgePipeline, _run_all(), _task(), EdgePlugin, create_pipeline()
+
+### Community 28 - "test_orchestrator.py"
+Cohesion: 0.24
+Nodes (8): _FakeAudioProcessor, _FakeEventBus, _FakeMonitor, _make_job(), test_manual_unload_and_oom_pause_event(), test_pause_resume_reuses_completed_chunks_and_cancel_cleans_workspace(), _on_chunk(), test_single_active_engine_switches_cleanly_between_jobs()
 
 ### Community 32 - "ffmpeg_processor.py"
-Cohesion: 0.09
-Nodes (27): _emit(), _ensure_perth_watermarker(), _is_cuda_oom(), main(), _save_wav_atomic(), _compute_onnx_threads(), _emit(), _init_pool_worker() (+19 more)
+Cohesion: 0.11
+Nodes (21): _emit(), _ensure_perth_watermarker(), _is_cuda_oom(), main(), _save_wav_atomic(), _create_fake_github_release_tarball(), _create_fake_python_tarball(), _make_mock_python() (+13 more)
 
 ### Community 34 - "AppPresenter"
 Cohesion: 0.06
-Nodes (6): RuntimeMetrics, LocalModelMetricsDialog, AppPresenter, ModelStatusPill, test_ui_event_loop_jitter_under_50ms_during_background_queued_updates(), background_emitter()
+Nodes (9): RuntimeMetrics, AppPresenter, ModelStatusPill, _assert_siblings_non_overlapping(), _image_diff_percent(), test_dialogs_render_cleanly_without_overlap(), test_main_window_layout_geometry_no_clipping_and_visual_regression(), test_ui_event_loop_jitter_under_50ms_during_background_queued_updates() (+1 more)
 
 ### Community 35 - "ValidationError"
-Cohesion: 0.22
-Nodes (3): ControlJobUseCase, ValidationError, test_control_job_pause_resume_retry_cancel_and_global_pause()
+Cohesion: 0.12
+Nodes (4): QueueService, ControlJobUseCase, ValidationError, test_control_job_pause_resume_retry_cancel_and_global_pause()
 
 ### Community 42 - "SubprocessWorkerHost"
-Cohesion: 0.14
-Nodes (3): SubprocessWorkerHost, test_worker_host_graceful_shutdown_and_resource_monitor(), test_worker_host_sigkill_kills_stubborn_process_group_within_3s()
+Cohesion: 0.13
+Nodes (5): _any_pid_alive(), _is_pid_alive(), SubprocessWorkerHost, test_worker_host_graceful_shutdown_and_resource_monitor(), test_worker_host_sigkill_kills_stubborn_process_group_within_3s()
+
+### Community 43 - "MainWindow"
+Cohesion: 0.06
+Nodes (4): get_app_icon(), MainWindow, test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration(), __init__()
 
 ### Community 44 - "downloader.py"
 Cohesion: 0.05
 Nodes (21): build_chatterbox_manifest(), build_piper_manifest(), _DownloadCancelled, DownloadFileSpec, _extract_sha256_header(), _safe_target_path(), _TrustedHttpsRedirectHandler, TrustedModelDownloader (+13 more)
 
 ### Community 45 - "test_ffmpeg_processor.py"
-Cohesion: 0.22
+Cohesion: 0.24
 Nodes (8): _compute_pcm_rms(), _generate_sine_wav_bytes(), _generate_sine_wav_bytes(), _ffprobe_json(), test_export_audiobook_mp3_and_wav_with_collision_safe_suffixes(), test_post_process_chunk_normalizes_and_appends_sentence_or_paragraph_silence(), test_validate_chunk_audio_accepts_valid_and_rejects_anomalies(), _write_tone_wav()
 
-### Community 46 - "TtsEnginePlugin"
-Cohesion: 0.11
-Nodes (8): 3. Open/Closed TTS Plugin Contract & Single-Active-Engine Orchestration, _engine_binding_key(), _resolve_device_label(), TtsEnginePlugin, EngineRegistry, create_engine_registry(), test_tts_adapter_contract(), test_engine_registry_register_and_entry_points_discovery()
+### Community 46 - "EngineRegistry"
+Cohesion: 0.18
+Nodes (4): 3. Open/Closed TTS Plugin Contract & Single-Active-Engine Orchestration, EngineRegistry, create_engine_registry(), test_engine_registry_register_and_entry_points_discovery()
 
-### Community 48 - "QueueService"
-Cohesion: 0.12
-Nodes (6): QueueService, ImportedText, ImportTxtUseCase, ReorderQueueUseCase, build_container(), test_import_enqueue_snapshot_immutability_and_reorder()
-
-### Community 51 - "_RecordingPlugin"
+### Community 47 - "SingleGpuSlotLock"
 Cohesion: 0.11
-Nodes (10): _FakeAudioProcessor, _FakeEventBus, _FakeMonitor, _make_job(), _RecordingPipeline, _RecordingPlugin, test_manual_unload_and_oom_pause_event(), test_pause_resume_reuses_completed_chunks_and_cancel_cleans_workspace() (+2 more)
+Nodes (3): SingleGpuSlotLock, PiperPipeline, test_single_gpu_slot_lock_enforces_exclusivity()
+
+### Community 48 - "TtsEnginePlugin"
+Cohesion: 0.23
+Nodes (3): _engine_binding_key(), _resolve_device_label(), TtsEnginePlugin
 
 ### Community 52 - "ChatterboxPipeline"
-Cohesion: 0.17
-Nodes (5): 4. Engine-Specific Pipelines, FatalError, OomError, ChatterboxPipeline, _raise_oom()
+Cohesion: 0.12
+Nodes (4): FatalError, OomError, ChatterboxPipeline, _raise_oom()
 
 ### Community 53 - "install.sh"
 Cohesion: 0.24
 Nodes (22): check_dependencies(), check_python_minor(), ensure_python_runtime(), err(), find_python312(), find_python314(), find_python315(), install_launcher_and_desktop() (+14 more)
 
-### Community 54 - "SingleInstanceLock"
-Cohesion: 0.23
-Nodes (4): SingleInstanceLock, main(), test_e2e_main_bootstrap_container_and_duplicate_instance_exit(), test_single_instance_lock_rejects_duplicate_and_releases()
-
-### Community 55 - "JobRepositoryPort"
-Cohesion: 0.29
-Nodes (4): Hexagonal Architecture Overview, EventBus, RecoveryService, JobRepositoryPort
-
 ### Community 59 - "resource_monitor.py"
-Cohesion: 0.17
-Nodes (5): 4. TTS Engine Registry, Subprocess Worker Host & Three Pipelines, _collect_alive_tree_pids(), _query_vram_nvidia_smi(), _query_vram_pynvml(), ResourceMonitor
+Cohesion: 0.11
+Nodes (10): 1. Project Scaffold, Dependencies & XDG Foundations, 3. Persistence, ULID Workspaces, Crash Recovery & Audio Export, 4. TTS Engine Registry, Subprocess Worker Host & Three Pipelines, 6. Ubuntu XDG Lifecycle Scripts & Documentation, 7. End-to-End, RAM/VRAM Release & Headless UI Integration Verification, Tasks, _collect_alive_tree_pids(), _query_vram_nvidia_smi() (+2 more)
 
 ### Community 61 - "update.sh"
 Cohesion: 0.35
@@ -251,86 +237,78 @@ Nodes (14): acquire_lock(), atomic_swap_current(), err(), find_python315(), log(
 
 ### Community 62 - "test_widgets_and_theme.py"
 Cohesion: 0.15
-Nodes (5): load_dark_workstation_qss(), test_dark_workstation_qss_tokens_fonts_spinbox_and_focus_ring(), test_hybrid_weights_widget_download_and_local_dir_validation(), test_metrics_dialog_escaped_ampersand_and_live_unload(), test_model_status_pill_reflects_active_and_inactive_metrics()
+Nodes (6): load_dark_workstation_qss(), test_dark_workstation_qss_tokens_fonts_spinbox_and_focus_ring(), test_hybrid_weights_widget_download_and_local_dir_validation(), test_metrics_dialog_escaped_ampersand_and_live_unload(), test_model_status_pill_reflects_active_and_inactive_metrics(), test_queue_list_and_job_card_states()
 
 ### Community 63 - "_FourthMockPlugin"
-Cohesion: 0.08
-Nodes (7): _FourthMockPipeline, _FourthMockPlugin, _MockEdgeCommunicate, test_edge_403_fatal_fails_fast_with_upgrade_hint(), test_edge_429_backoff_and_semaphore_concurrency(), test_edge_429_exhausted_raises_transient_error(), _write_mock_subprocess_worker()
+Cohesion: 0.07
+Nodes (15): _compute_onnx_threads(), _emit(), _init_pool_worker(), main(), _synthesize_one(), _FourthMockPipeline, _FourthMockPlugin, _MockEdgeCommunicate (+7 more)
 
 ### Community 64 - "XdgPaths"
-Cohesion: 0.23
-Nodes (3): _env_path(), XdgPaths, test_xdg_paths_default_and_custom_env()
+Cohesion: 0.05
+Nodes (14): configure_jsonl_logger(), redact_string(), redact_value(), RedactingJsonlFormatter, PiperPlugin, _env_path(), SingleInstanceLock, XdgPaths (+6 more)
 
 ### Community 65 - "Job"
-Cohesion: 0.10
-Nodes (6): Job, JobStatus, _sample_job(), test_queue_list_and_job_card_states(), _FakeRepo, _make_job()
+Cohesion: 0.13
+Nodes (3): ReorderQueueUseCase, Job, _FakeRepo
 
 ### Community 67 - "EngineSnapshot"
-Cohesion: 0.16
-Nodes (10): ExportConfig, EngineSnapshot, _ffprobe_info(), _make_stack(), test_e2e_chatterbox_cuda_oom_clean_kill_and_one_click_cpu_fallback(), test_e2e_edge_429_recovery_and_403_fail_fast_with_upgrade_hint(), test_e2e_pause_resume_reorder_and_confirmed_cancel_deletes_workspace(), test_e2e_sigkill_crash_recovery_reuses_completed_chunks_only() (+2 more)
+Cohesion: 0.24
+Nodes (9): ExportConfig, _ffprobe_info(), _make_stack(), test_e2e_chatterbox_cuda_oom_clean_kill_and_one_click_cpu_fallback(), test_e2e_edge_429_recovery_and_403_fail_fast_with_upgrade_hint(), test_e2e_pause_resume_reorder_and_confirmed_cancel_deletes_workspace(), test_e2e_sigkill_crash_recovery_reuses_completed_chunks_only(), test_e2e_utf8_and_cp1251_export_mp3_wav_and_collision_suffix() (+1 more)
 
 ### Community 68 - "ExportConfig"
 Cohesion: 0.16
 Nodes (6): _assert_no_surviving_children(), _make_orchestrator(), test_gpu_vram_zero_mib_after_worker_shutdown(), test_sequential_chatterbox_gpu_to_piper_cpu_to_edge_switching_and_rss_delta(), test_zero_surviving_children_across_completion_pause_cancel_and_manual_unload(), _write_worker_with_memory_alloc()
 
 ### Community 69 - "5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager"
-Cohesion: 0.14
-Nodes (4): 7. UI Design Contract: Dark Audio Workstation, 5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager, CancelJobDialog, EdgeSettingsPanel
+Cohesion: 0.10
+Nodes (6): 7. UI Design Contract: Dark Audio Workstation, 5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager, CancelJobDialog, LocalModelMetricsDialog, JobCardWidget, QueueListWidget
 
-### Community 70 - "main.py"
-Cohesion: 0.07
-Nodes (4): RecoveryReport, ExportFormat, InstanceAlreadyRunningError, ReadAloudError
+### Community 70 - "models.py"
+Cohesion: 0.10
+Nodes (4): ChunkStatus, _iter_imported_modules(), test_domain_and_application_have_zero_ui_or_tts_sdk_imports(), test_job_status_contains_all_required_states()
 
 ### Community 71 - "uninstall.sh"
 Cohesion: 0.50
 Nodes (7): check_not_running(), confirm_purge(), err(), log(), main(), uninstall.sh script, usage()
 
-### Community 72 - "ChatterboxSettingsPanel"
-Cohesion: 0.08
-Nodes (4): ChatterboxSettingsPanel, _validate_chatterbox_weights(), PiperSettingsPanel, _validate_piper_weights()
-
 ### Community 73 - "TextChunker"
-Cohesion: 0.23
+Cohesion: 0.22
 Nodes (6): TextChunker, test_chunker_bounds_are_locked_without_override(), test_multilingual_prose_preserves_sentences_and_window(), test_oversized_sentence_splits_on_clause_then_word_boundary(), test_paragraph_end_metadata_marks_each_paragraph_boundary(), test_preserves_abbreviations_decimals_dates_and_quoted_dialogue()
 
-### Community 75 - "SingleGpuSlotLock"
-Cohesion: 0.42
-Nodes (3): SingleGpuSlotLock, test_chatterbox_languages_and_cuda_oom_clean_kill(), test_single_gpu_slot_lock_enforces_exclusivity()
-
-### Community 77 - "test_main_window_headless.py"
-Cohesion: 0.31
-Nodes (4): _assert_siblings_non_overlapping(), _image_diff_percent(), test_dialogs_render_cleanly_without_overlap(), test_main_window_layout_geometry_no_clipping_and_visual_regression()
-
-### Community 79 - "TtsPipeline"
-Cohesion: 0.10
-Nodes (5): 2. Domain Layer, Validation & Fixed TextChunker, AudioProcessorPort, ModelDownloaderPort, MonitorPort, TtsPipeline
+### Community 74 - "EngineSettingsRegistry"
+Cohesion: 0.11
+Nodes (4): PiperSettingsPanel, create_default_registry(), EngineSettingsRegistry, RegisteredEnginePanel
 
 ### Community 83 - "AGENT.md"
 Cohesion: 0.29
 Nodes (5): Architecture Boundaries (Strict), Core Invariants, Python Runtime Split (Verified on PyPI 2026-12-07), Ubuntu Lifecycle Scripts & Hybrid Weights, Verification Commands
 
-### Community 87 - "test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration"
-Cohesion: 0.22
-Nodes (3): test_dynamic_panel_switching_and_ocp_fourth_mock_engine_registration(), __init__(), _populate_demo_state()
+### Community 86 - "orchestrator.py"
+Cohesion: 0.11
+Nodes (4): EngineRegistryPort, EventBusPort, MonitorPort, TtsPipeline
+
+### Community 87 - "EngineSnapshot"
+Cohesion: 0.15
+Nodes (6): ExportFormat, EngineSnapshot, _row_to_chunk(), _row_to_job(), _populate_demo_state(), _sample_job()
 
 ## Knowledge Gaps
 - **2 isolated node(s):** `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 543 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **40 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 544 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **35 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Chunk` connect `Chunk` to `Job`, `main.py`, `TextChunker`, `chunker.py`, `Chunk`, `SingleGpuSlotLock`, `TtsEnginePlugin`, `TtsPipeline`, `QueueService`, `FatalError`, `_RecordingPlugin`, `ChatterboxPipeline`, `JobRepositoryPort`, `_FourthMockPipeline`, `edge/pipeline.py`, `_FourthMockPlugin`?**
-  _High betweenness centrality (0.080) - this node is a cross-community bridge._
+- **Why does `Chunk` connect `Chunk` to `Job`, `models.py`, `TextChunker`, `chunker.py`, `SqliteJobRepository`, `errors.py`, `main.py`, `pytest`, `SingleGpuSlotLock`, `ValidatedTextLike`, `_RecordingPlugin`, `ChatterboxPipeline`, `orchestrator.py`, `EngineSnapshot`, `_FourthMockPipeline`, `edge/pipeline.py`, `test_orchestrator.py`, `_FourthMockPlugin`?**
+  _High betweenness centrality (0.059) - this node is a cross-community bridge._
 - **Are the 14 inferred relationships involving `Job` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Job` has 14 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `AppPresenter` connect `AppPresenter` to `EngineSnapshot`, `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager`, `main.py`, `MainWindow`, `downloader.py`, `SingleInstanceLock`, `JobRepositoryPort`, `main_window.py`?**
-  _High betweenness centrality (0.067) - this node is a cross-community bridge._
+- **Why does `Hexagonal Architecture Overview` connect `Chunk` to `Read-Aloud v2`, `SqliteJobRepository`, `JobOrchestrator`, `pytest`, `ffmpeg_processor.py`, `AppPresenter`, `ValidationError`, `SubprocessWorkerHost`, `EngineRegistry`, `SingleGpuSlotLock`, `TtsEnginePlugin`, `JobStatus`, `resource_monitor.py`, `Job`, `TextChunker`, `EngineSettingsRegistry`, `TtsPipeline`, `orchestrator.py`, `EngineSnapshot`?**
+  _High betweenness centrality (0.055) - this node is a cross-community bridge._
 - **Are the 24 inferred relationships involving `Chunk` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Chunk` has 24 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
