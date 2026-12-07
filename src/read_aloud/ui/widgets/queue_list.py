@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QListView,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -67,11 +68,29 @@ class QueueListWidget(QWidget):
         self.list_widget = QListWidget()
         self.list_widget.setObjectName("queueList")
         self.list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list_widget.setResizeMode(QListView.ResizeMode.Adjust)
         self.list_widget.setSelectionMode(QListWidget.SelectionMode.NoSelection)
         self.list_widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.list_widget.setSpacing(4)
+        self.list_widget.viewport().installEventFilter(self)
         self.list_widget.hide()
         root.addWidget(self.list_widget, 1)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt override)
+        if watched is self.list_widget.viewport() and event.type() == QEvent.Type.Resize:
+            self._sync_card_widths()
+        return super().eventFilter(watched, event)
+
+    def _sync_card_widths(self) -> None:
+        """Keep every job card width constrained to the list viewport so resizing never clips."""
+        avail = max(1, self.list_widget.viewport().width() - 2)
+        for idx in range(self.list_widget.count()):
+            item = self.list_widget.item(idx)
+            card = self.list_widget.itemWidget(item)
+            if card is not None:
+                card.setMaximumWidth(avail)
+                card.resize(avail, card.height())
+        self.list_widget.doItemsLayout()
 
     def show_crash_recovered_banner(self, recovered_count: int) -> None:
         """Show inline banner when startup recovery paused interrupted jobs."""
@@ -109,6 +128,7 @@ class QueueListWidget(QWidget):
             self.list_widget.addItem(item)
             self.list_widget.setItemWidget(item, card)
             self._cards[job.id] = card
+        self._sync_card_widths()
 
     def update_job(self, job: Job) -> None:
         """Update an existing job card in place if present."""

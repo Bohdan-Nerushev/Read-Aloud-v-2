@@ -77,7 +77,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
 
         form = self._create_form_layout()
 
-        self.language_combo = configure_combo_box(QComboBox(), min_contents_length=14)
+        self.language_combo = configure_combo_box(QComboBox(), min_contents_length=10)
         for lang_code, lang_name in CHATTERBOX_UI_LANGUAGE_NAMES.items():
             self.language_combo.addItem(lang_name, lang_code)
         default_idx = self.language_combo.findData("en")
@@ -111,7 +111,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         ref_layout.setSpacing(6)
         self.ref_audio_label = ElidedLabel("Default voice")
         self.ref_audio_label.setProperty("role", "mono")
-        self.ref_browse_btn = QPushButton("Browse...")
+        self.ref_browse_btn = QPushButton("Select")
         self.ref_browse_btn.setProperty("variant", "compact")
         self.ref_clear_btn = QPushButton("Clear")
         self.ref_clear_btn.setProperty("variant", "compact")

@@ -105,8 +105,15 @@ QFrame#inspectorPane QLabel {
 }
 
 QSplitter::handle {
-    background-color: #323843;
-    width: 1px;
+    background-color: #252A32;
+    border-left: 1px solid #323843;
+    border-right: 1px solid #323843;
+    width: 6px;
+}
+
+QSplitter::handle:hover {
+    background-color: #E5A00D;
+    border-color: #E5A00D;
 }
 
 /* Typography Roles */
@@ -357,6 +364,35 @@ QPushButton[variant="compact"] {
     padding: 3px 8px;
     min-height: 22px;
     font-size: 12px;
+}
+
+QPushButton#cardPauseResumeBtn {
+    padding: 0px;
+    min-width: 30px;
+    max-width: 30px;
+    min-height: 24px;
+    max-height: 24px;
+    border-radius: 4px;
+}
+
+QPushButton#cardPauseResumeBtn[cardAction="pause"] {
+    background-color: #3B2A0C;
+    border: 1.5px solid #F59E0B;
+}
+
+QPushButton#cardPauseResumeBtn[cardAction="pause"]:hover {
+    background-color: #5C400F;
+    border-color: #FBBF24;
+}
+
+QPushButton#cardPauseResumeBtn[cardAction="resume"] {
+    background-color: #103320;
+    border: 1.5px solid #22C55E;
+}
+
+QPushButton#cardPauseResumeBtn[cardAction="resume"]:hover {
+    background-color: #164B2E;
+    border-color: #4ADE80;
 }
 
 QPushButton#cardCancelBtn {

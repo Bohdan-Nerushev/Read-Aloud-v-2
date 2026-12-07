@@ -70,6 +70,7 @@ class MainWindow(QMainWindow):
         self,
         presenter: AppPresenter | None = None,
         registry: EngineSettingsRegistry | None = None,
+        default_output_dir: Path | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -77,7 +78,7 @@ class MainWindow(QMainWindow):
         icon = get_app_icon()
         if not icon.isNull():
             self.setWindowIcon(icon)
-        self.setMinimumSize(880, 620)
+        self.setMinimumSize(920, 620)
         self.resize(1280, 800)
         self.setStyleSheet(load_dark_workstation_qss())
 
@@ -85,7 +86,11 @@ class MainWindow(QMainWindow):
         self.registry = registry or create_default_registry()
 
         self._selected_source_path: Path | None = None
-        self._output_dir: Path = Path("final")
+        self._output_dir: Path = (
+            Path(default_output_dir)
+            if default_output_dir is not None
+            else self.presenter.default_output_dir
+        )
         self._global_paused = False
         self._total_eta_text = ""
         self._panels: dict[str, EngineSettingsPanel] = {}
@@ -95,6 +100,7 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
         self._populate_engine_panels()
+        self._enforce_splitter_minimums()
         self._wire_signals()
         self._configure_tab_order()
 
@@ -130,6 +136,7 @@ class MainWindow(QMainWindow):
         # 40% / 60% QSplitter
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(6)
 
         self.inspector_pane = self._build_inspector_pane()
         self.queue_pane = self._build_queue_pane()
@@ -144,7 +151,7 @@ class MainWindow(QMainWindow):
     def _build_inspector_pane(self) -> QFrame:
         pane = QFrame()
         pane.setObjectName("inspectorPane")
-        pane.setMinimumWidth(380)
+        pane.setMinimumWidth(420)
         pane_layout = QVBoxLayout(pane)
         pane_layout.setContentsMargins(0, 0, 0, 0)
         pane_layout.setSpacing(0)
@@ -157,6 +164,7 @@ class MainWindow(QMainWindow):
         )
 
         scroll_content = QWidget()
+        self._inspector_scroll_content = scroll_content
         content_layout = QVBoxLayout(scroll_content)
         content_layout.setContentsMargins(14, 12, 14, 12)
         content_layout.setSpacing(12)
@@ -187,7 +195,7 @@ class MainWindow(QMainWindow):
         file_row = QHBoxLayout(file_row_widget)
         file_row.setContentsMargins(0, 0, 0, 0)
         file_row.setSpacing(6)
-        self.select_file_btn = QPushButton("Select TXT...")
+        self.select_file_btn = QPushButton("Select")
         self.select_file_btn.setProperty("variant", "compact")
         self.active_file_label = ElidedLabel("No TXT file selected")
         self.active_file_label.setProperty("role", "mono")
@@ -200,21 +208,21 @@ class MainWindow(QMainWindow):
         self.output_name_edit.setPlaceholderText("Derived from TXT filename")
         _add_form_row(source_form, "Output name:", self.output_name_edit)
 
-        # Output directory (defaults to final/)
+        # Output directory (defaults to current Linux user's Desktop / Schreibtisch)
         out_dir_widget = QWidget()
         out_dir_row = QHBoxLayout(out_dir_widget)
         out_dir_row.setContentsMargins(0, 0, 0, 0)
         out_dir_row.setSpacing(6)
-        self.output_dir_label = ElidedLabel(f"{self._output_dir.as_posix()}/")
+        self.output_dir_label = ElidedLabel(f"{self._output_dir.as_posix().rstrip('/')}/")
         self.output_dir_label.setProperty("role", "mono")
-        self.output_dir_btn = QPushButton("Browse...")
+        self.output_dir_btn = QPushButton("Select")
         self.output_dir_btn.setProperty("variant", "compact")
         out_dir_row.addWidget(self.output_dir_label, 1)
         out_dir_row.addWidget(self.output_dir_btn)
         _add_form_row(source_form, "Output dir:", out_dir_widget)
 
         # Export format selector (MP3 default, WAV)
-        self.format_combo = configure_combo_box(QComboBox(), min_contents_length=16)
+        self.format_combo = configure_combo_box(QComboBox(), min_contents_length=10)
         self.format_combo.addItem("MP3", ExportFormat.MP3)
         self.format_combo.addItem("WAV", ExportFormat.WAV)
         _add_form_row(source_form, "Format:", self.format_combo)
@@ -241,7 +249,7 @@ class MainWindow(QMainWindow):
         engine_row = QHBoxLayout(engine_row_widget)
         engine_row.setContentsMargins(0, 0, 0, 0)
         engine_row.setSpacing(6)
-        self.engine_combo = configure_combo_box(QComboBox(), min_contents_length=24)
+        self.engine_combo = configure_combo_box(QComboBox(), min_contents_length=14)
         self.engine_info_btn = QPushButton("i")
         self.engine_info_btn.setObjectName("engineInfoBtn")
         self.engine_info_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -289,7 +297,7 @@ class MainWindow(QMainWindow):
     def _build_queue_pane(self) -> QFrame:
         pane = QFrame()
         pane.setObjectName("queuePane")
-        pane.setMinimumWidth(420)
+        pane.setMinimumWidth(460)
         layout = QVBoxLayout(pane)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(10)
@@ -345,6 +353,15 @@ class MainWindow(QMainWindow):
             self.engine_combo.setCurrentIndex(0)
             self.engine_stack.setCurrentIndex(0)
         self._sync_engine_controls()
+
+    def _enforce_splitter_minimums(self) -> None:
+        """Prevent inspector/queue panes from shrinking past their minimum content width."""
+        content_min = self._inspector_scroll_content.minimumSizeHint().width()
+        safe_inspector_min = max(420, content_min + 12)
+        self.inspector_pane.setMinimumWidth(safe_inspector_min)
+        min_window_width = safe_inspector_min + self.queue_pane.minimumWidth() + 36
+        if min_window_width > self.minimumWidth():
+            self.setMinimumWidth(min_window_width)
 
     def _wire_signals(self) -> None:
         # Local UI controls
@@ -415,7 +432,7 @@ class MainWindow(QMainWindow):
 
     def set_output_dir(self, path: Path) -> None:
         self._output_dir = path
-        self.output_dir_label.setText(f"{path.as_posix()}/")
+        self.output_dir_label.setText(f"{path.as_posix().rstrip('/')}/")
 
     @staticmethod
     def _bring_dialog_to_front(dialog: QWidget) -> None:
@@ -493,9 +510,18 @@ class MainWindow(QMainWindow):
         self.engine_info_btn.setToolTip(req_info.tooltip if req_info is not None else "")
 
     def _sync_pause_all_visibility(self, jobs: list[Job]) -> None:
-        has_active = any(job.status in _ACTIVE_PAUSE_STATUSES for job in jobs)
+        active_jobs = [job for job in jobs if job.status in _ACTIVE_PAUSE_STATUSES]
+        has_active = bool(active_jobs)
         self.global_pause_btn.setVisible(has_active)
-        if not has_active and self._global_paused:
+        if not has_active:
+            if self._global_paused:
+                self._global_paused = False
+                self.global_pause_btn.setText("Pause All")
+            return
+        if all(job.status == JobStatus.PAUSED for job in active_jobs):
+            self._global_paused = True
+            self.global_pause_btn.setText("Resume All")
+        elif any(job.status == JobStatus.RUNNING for job in active_jobs):
             self._global_paused = False
             self.global_pause_btn.setText("Pause All")
 

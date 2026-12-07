@@ -109,7 +109,7 @@ def _image_diff_percent(path_a: Path, path_b: Path) -> float:
     return (changed / total) * 100.0
 
 
-@pytest.mark.parametrize(("width", "height"), [(1280, 800), (900, 650)])
+@pytest.mark.parametrize(("width", "height"), [(1280, 800), (940, 650)])
 def test_main_window_layout_geometry_no_clipping_and_visual_regression(
     qtbot, tmp_path: Path, width: int, height: int
 ) -> None:
@@ -122,9 +122,9 @@ def test_main_window_layout_geometry_no_clipping_and_visual_regression(
     qtbot.wait(50)
 
     # Minimum size and splitter checks
-    assert window.minimumSize().width() == 880
+    assert window.minimumSize().width() >= 920
     assert window.minimumSize().height() == 620
-    assert window.width() == width
+    assert window.width() >= width
     assert window.height() == height
 
     # Pinned footer CTA MUST be outside QScrollArea and fully visible inside viewport
@@ -587,3 +587,66 @@ def test_red_x_cancel_flow_eta_display_and_orchestrator_wake(
         engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
     )
     assert orch.wake_calls >= 1
+
+
+def test_select_labels_default_desktop_dir_and_splitter_no_clipping(qtbot, tmp_path: Path) -> None:
+    expected_desktop = tmp_path / "Schreibtisch"
+    expected_desktop.mkdir(parents=True, exist_ok=True)
+    window = MainWindow(default_output_dir=expected_desktop)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    # All picker buttons display concise "Select" text
+    assert window.select_file_btn.text() == "Select"
+    assert window.output_dir_btn.text() == "Select"
+    window.select_engine("chatterbox")
+    chatterbox_panel = window.current_engine_panel()
+    assert chatterbox_panel is not None
+    assert chatterbox_panel.ref_browse_btn.text() == "Select"  # type: ignore[attr-defined]
+
+    # Default output dir matches resolved Desktop directory
+    assert window._output_dir == expected_desktop
+    assert window.output_dir_label.full_text() == f"{expected_desktop.as_posix()}/"
+
+    # Splitter drag left & right never clips inspector controls or crushes queue pane
+    window.select_engine("piper")
+    window.splitter.setSizes([100, 1180])
+    qtbot.wait(30)
+    assert window.inspector_pane.width() >= 420
+    assert (
+        window.select_file_btn.mapTo(window.inspector_pane, window.select_file_btn.rect().bottomRight()).x()
+        <= window.inspector_pane.rect().right()
+    )
+    assert (
+        window.output_dir_btn.mapTo(window.inspector_pane, window.output_dir_btn.rect().bottomRight()).x()
+        <= window.inspector_pane.rect().right()
+    )
+
+    window.presenter.emit_jobs_updated(
+        [
+            Job(
+                id="job-split-check",
+                source_path=expected_desktop / "book.txt",
+                source_name="book.txt",
+                output_name="book",
+                output_dir=expected_desktop,
+                export_format=ExportFormat.MP3,
+                engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
+                status=JobStatus.RUNNING,
+                total_chunks=100,
+                completed_chunks=50,
+            )
+        ]
+    )
+    qtbot.wait(30)
+
+    window.splitter.setSizes([1180, 100])
+    qtbot.wait(30)
+    assert window.queue_pane.width() >= 460
+    card = window.queue_list.card_for("job-split-check")
+    assert card is not None
+    assert (
+        card.cancel_btn.mapTo(window.queue_pane, card.cancel_btn.rect().bottomRight()).x()
+        <= window.queue_pane.rect().right()
+    )

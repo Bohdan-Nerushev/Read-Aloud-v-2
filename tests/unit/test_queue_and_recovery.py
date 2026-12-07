@@ -134,7 +134,8 @@ def test_control_job_pause_resume_retry_cancel_and_global_pause(tmp_path: Path) 
         assert queue_svc.get_next_runnable_job() is None
 
         control_uc.resume_all()
-        control_uc.resume_job(job.id)
+        assert queue_svc.is_globally_paused() is False
+        assert repo.get_job(job.id).status == JobStatus.QUEUED
         assert queue_svc.get_next_runnable_job().id == job.id
 
         # Retry resets FAILED chunks to PENDING.

@@ -2,8 +2,18 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygonF
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from read_aloud.domain.models import Job, JobStatus
 from read_aloud.ui.widgets.elided_label import ElidedLabel
@@ -18,6 +28,30 @@ _STATUS_LABELS: dict[JobStatus, str] = {
     JobStatus.CANCELLED: "Cancelled",
     JobStatus.FAILED: "Failed",
 }
+
+
+def _build_media_icon(kind: str, color_hex: str) -> QIcon:
+    """Render a crisp font-independent pause (two bars) or play (triangle) icon."""
+    pixmap = QPixmap(14, 14)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(color_hex))
+    if kind == "pause":
+        painter.drawRoundedRect(QRectF(2.5, 2.0, 3.2, 10.0), 0.9, 0.9)
+        painter.drawRoundedRect(QRectF(8.3, 2.0, 3.2, 10.0), 0.9, 0.9)
+    else:
+        triangle = QPolygonF(
+            [
+                QPointF(3.5, 1.8),
+                QPointF(12.2, 7.0),
+                QPointF(3.5, 12.2),
+            ]
+        )
+        painter.drawPolygon(triangle)
+    painter.end()
+    return QIcon(pixmap)
 
 
 class JobCardWidget(QFrame):
@@ -65,7 +99,7 @@ class JobCardWidget(QFrame):
         progress_row.addWidget(self.eta_label)
         root.addLayout(progress_row)
 
-        # Row 3: Per-job controls
+        # Row 3: Per-job controls (right-aligned compact media + cancel buttons)
         actions_row = QHBoxLayout()
         actions_row.setSpacing(6)
 
@@ -73,20 +107,37 @@ class JobCardWidget(QFrame):
         self.error_label.setProperty("role", "error")
         self.error_label.hide()
 
-        self.pause_resume_btn = QPushButton("Pause")
-        self.pause_resume_btn.setProperty("variant", "compact")
+        self._actions_spacer = QWidget()
+        self._actions_spacer.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Preferred,
+        )
+        self._actions_spacer.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+        self._pause_icon = _build_media_icon("pause", "#FBBF24")
+        self._play_icon = _build_media_icon("play", "#4ADE80")
+
+        self.pause_resume_btn = QPushButton("")
+        self.pause_resume_btn.setObjectName("cardPauseResumeBtn")
+        self.pause_resume_btn.setFixedSize(30, 24)
+        self.pause_resume_btn.setIconSize(QSize(13, 13))
+        self.pause_resume_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+
         self.retry_btn = QPushButton("Retry")
         self.retry_btn.setProperty("variant", "compact")
+
         self.cancel_btn = QPushButton("✕")
         self.cancel_btn.setObjectName("cardCancelBtn")
         self.cancel_btn.setProperty("variant", "danger")
         self.cancel_btn.setFixedSize(28, 24)
+        self.cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_btn.setToolTip("Cancel and delete intermediate files")
 
         actions_row.addWidget(self.error_label, 1)
-        actions_row.addWidget(self.pause_resume_btn)
-        actions_row.addWidget(self.retry_btn)
-        actions_row.addWidget(self.cancel_btn)
+        actions_row.addWidget(self._actions_spacer, 1)
+        actions_row.addWidget(self.pause_resume_btn, 0)
+        actions_row.addWidget(self.retry_btn, 0)
+        actions_row.addWidget(self.cancel_btn, 0)
         root.addLayout(actions_row)
 
         self.pause_resume_btn.clicked.connect(
@@ -140,7 +191,16 @@ class JobCardWidget(QFrame):
         else:
             self.progress_bar.setProperty("barVariant", "active")
 
-        self.pause_resume_btn.setText("Resume" if is_paused else "Pause")
+        if is_paused:
+            self.pause_resume_btn.setIcon(self._play_icon)
+            self.pause_resume_btn.setProperty("cardAction", "resume")
+            self.pause_resume_btn.setToolTip("Resume job")
+            self.pause_resume_btn.setAccessibleName("Resume")
+        else:
+            self.pause_resume_btn.setIcon(self._pause_icon)
+            self.pause_resume_btn.setProperty("cardAction", "pause")
+            self.pause_resume_btn.setToolTip("Pause job")
+            self.pause_resume_btn.setAccessibleName("Pause")
         self.pause_resume_btn.setVisible(not is_terminal)
         self.retry_btn.setVisible(is_failed)
         self.cancel_btn.setVisible(True)
@@ -150,10 +210,12 @@ class JobCardWidget(QFrame):
         if is_failed and job.error_message:
             self.error_label.setText(job.error_message)
             self.error_label.show()
+            self._actions_spacer.hide()
         else:
             self.error_label.setText("")
             self.error_label.hide()
+            self._actions_spacer.show()
 
-        for widget in (self, self.status_badge, self.progress_bar):
+        for widget in (self, self.status_badge, self.progress_bar, self.pause_resume_btn):
             widget.style().unpolish(widget)
             widget.style().polish(widget)

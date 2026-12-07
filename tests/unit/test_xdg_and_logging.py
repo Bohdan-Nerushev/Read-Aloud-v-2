@@ -30,7 +30,20 @@ def test_xdg_paths_default_and_custom_env(tmp_path: Path) -> None:
     assert paths.log_file == paths.state_dir / "logs" / "app.jsonl"
     assert paths.models_dir == paths.data_dir / "models"
     assert paths.runtimes_dir == paths.data_dir / "runtimes"
-    assert paths.default_output_dir == Path("final")
+    assert paths.default_output_dir == fake_home / "Schreibtisch"
+
+    # Respect XDG user-dirs.dirs when configured
+    user_dirs = fake_home / ".config" / "user-dirs.dirs"
+    user_dirs.parent.mkdir(parents=True, exist_ok=True)
+    user_dirs.write_text('XDG_DESKTOP_DIR="$HOME/Schreibtisch"\n', encoding="utf-8")
+    resolved_from_xdg = XdgPaths.resolve(env={}, home=fake_home)
+    assert resolved_from_xdg.default_output_dir == fake_home / "Schreibtisch"
+
+    # Fallback to ~/Desktop if user-dirs.dirs is absent and Desktop exists
+    other_home = tmp_path / "other_home"
+    (other_home / "Desktop").mkdir(parents=True, exist_ok=True)
+    resolved_desktop = XdgPaths.resolve(env={}, home=other_home)
+    assert resolved_desktop.default_output_dir == other_home / "Desktop"
 
     env = {
         "XDG_CONFIG_HOME": str(tmp_path / "cfg"),

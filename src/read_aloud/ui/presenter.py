@@ -56,6 +56,7 @@ class AppPresenter(QObject):
         model_downloader: Any | None = None,
         monitor: Any | None = None,
         log_file: Path | None = None,
+        default_output_dir: Path | None = None,
         eta_estimator: Any | None = None,
         parent: QObject | None = None,
     ) -> None:
@@ -69,8 +70,18 @@ class AppPresenter(QObject):
         self._reorder_use_case = reorder_use_case
         self._model_downloader = model_downloader
         self._monitor = monitor
+        resolved_xdg = (
+            XdgPaths.resolve()
+            if (log_file is None or default_output_dir is None)
+            else None
+        )
         self._log_file: Path = (
-            Path(log_file) if log_file is not None else XdgPaths.resolve().log_file
+            Path(log_file) if log_file is not None else resolved_xdg.log_file  # type: ignore[union-attr]
+        )
+        self._default_output_dir: Path = (
+            Path(default_output_dir)
+            if default_output_dir is not None
+            else resolved_xdg.default_output_dir  # type: ignore[union-attr]
         )
         self._eta_estimator: Any = eta_estimator if eta_estimator is not None else EtaEstimator()
         self._jobs: list[Job] = []
@@ -85,6 +96,10 @@ class AppPresenter(QObject):
     @property
     def log_file(self) -> Path:
         return self._log_file
+
+    @property
+    def default_output_dir(self) -> Path:
+        return self._default_output_dir
 
     @property
     def jobs(self) -> list[Job]:

@@ -406,11 +406,34 @@ def test_queue_list_and_job_card_states(qtbot) -> None:
 
     assert running_card.property("running") == "true"
     assert running_card.chunk_counter.text() == "42/68"
-    assert running_card.pause_resume_btn.text() == "Pause"
+    assert running_card.pause_resume_btn.objectName() == "cardPauseResumeBtn"
+    assert running_card.pause_resume_btn.text() == ""
+    assert not running_card.pause_resume_btn.icon().isNull()
+    assert running_card.pause_resume_btn.property("cardAction") == "pause"
+    assert running_card.pause_resume_btn.width() <= 32
+    assert running_card.pause_resume_btn.geometry().right() < running_card.cancel_btn.geometry().left()
     assert running_card.cancel_btn.text() == "✕"
     assert running_card.cancel_btn.objectName() == "cardCancelBtn"
     assert running_card.cancel_btn.property("variant") == "danger"
     assert running_card.cancel_btn.isVisible()
+
+    # Switching a card to PAUSED flips icon button to green Play/Resume action
+    paused_job = Job(
+        id="job-1",
+        source_path=Path("/books/dune.txt"),
+        source_name="dune.txt",
+        output_name="dune",
+        output_dir=Path("final"),
+        export_format=ExportFormat.MP3,
+        engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
+        status=JobStatus.PAUSED,
+        total_chunks=68,
+        completed_chunks=42,
+    )
+    running_card.update_job(paused_job)
+    assert running_card.pause_resume_btn.property("cardAction") == "resume"
+    assert running_card.pause_resume_btn.accessibleName() == "Resume"
+    assert not running_card.pause_resume_btn.icon().isNull()
 
     # Per-job ETA updates cleanly
     queue.update_etas({"job-1": "ETA ~1m 15s", "job-2": ""})

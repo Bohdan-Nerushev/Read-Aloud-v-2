@@ -325,8 +325,16 @@ class JobOrchestrator:
     def resume_all(self) -> None:
         with self._lock:
             self._global_paused = False
-        self._publish("queue_resumed", {"paused": False})
-        _logger.info("Queue resumed")
+            self._pause_requested.clear()
+        resumed_ids: list[str] = []
+        for job in self._repo.list_jobs():
+            if job.status == JobStatus.PAUSED:
+                self._repo.update_job_status(job.id, JobStatus.QUEUED, error_message=None)
+                resumed_ids.append(job.id)
+        for job_id in resumed_ids:
+            self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.QUEUED})
+        self._publish("queue_resumed", {"paused": False, "resumed_jobs": len(resumed_ids)})
+        _logger.info("Queue resumed", extra={"resumed_jobs": len(resumed_ids)})
         self.wake()
 
     def shutdown(self, timeout_sec: float = 3.0) -> None:

@@ -85,8 +85,11 @@ class ControlJobUseCase:
         return True
 
     def resume_all(self) -> bool:
-        """Clear global pause so queued jobs can resume."""
+        """Clear global pause and requeue all paused jobs so execution resumes."""
         self._queue_service.set_globally_paused(False)
+        for job in self._repo.list_jobs():
+            if job.status == JobStatus.PAUSED:
+                self._queue_service.transition_job(job.id, JobStatus.QUEUED)
         return False
 
     def _require_job(self, job_id: str) -> Job:

@@ -42,13 +42,19 @@ class XdgPaths:
         cache_base = _env_path(env_map, "XDG_CACHE_HOME") or (user_home / ".cache")
         runtime_base = _env_path(env_map, "XDG_RUNTIME_DIR") or Path(tempfile.gettempdir())
 
+        resolved_output = (
+            default_output_dir
+            if default_output_dir is not None
+            else resolve_user_desktop_dir(env_map, user_home, config_base=config_base)
+        )
+
         return cls(
             config_dir=config_base / APP_NAMESPACE,
             state_dir=state_base / APP_NAMESPACE,
             data_dir=data_base / APP_NAMESPACE,
             cache_dir=cache_base / APP_NAMESPACE,
             runtime_lock_file=runtime_base / f"{APP_NAMESPACE}.lock",
-            default_output_dir=default_output_dir if default_output_dir is not None else Path("final"),
+            default_output_dir=resolved_output,
         )
 
     @property
@@ -100,6 +106,63 @@ def _env_path(env: Mapping[str, str], key: str) -> Path | None:
     if not raw:
         return None
     return Path(raw).expanduser()
+
+
+def _expand_xdg_user_dir_value(raw: str, user_home: Path) -> Path | None:
+    cleaned = raw.strip().strip('"').strip("'")
+    if not cleaned:
+        return None
+    if cleaned == "$HOME":
+        return user_home
+    if cleaned.startswith("$HOME/"):
+        return user_home / cleaned[len("$HOME/") :]
+    if cleaned.startswith("~/"):
+        return user_home / cleaned[2:]
+    return Path(cleaned)
+
+
+def resolve_user_desktop_dir(
+    env: Mapping[str, str] | None = None,
+    home: Path | None = None,
+    *,
+    config_base: Path | None = None,
+) -> Path:
+    """Resolve the current Linux user's Desktop directory (e.g. ~/Schreibtisch)."""
+    env_map = os.environ if env is None else env
+    user_home = Path.home() if home is None else home
+    cfg_dir = (
+        config_base
+        if config_base is not None
+        else (_env_path(env_map, "XDG_CONFIG_HOME") or (user_home / ".config"))
+    )
+
+    user_dirs_file = cfg_dir / "user-dirs.dirs"
+    if user_dirs_file.is_file():
+        try:
+            for line in user_dirs_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                if stripped.startswith("XDG_DESKTOP_DIR="):
+                    candidate = _expand_xdg_user_dir_value(
+                        stripped.split("=", 1)[1], user_home
+                    )
+                    if candidate is not None:
+                        return candidate
+        except OSError:
+            pass
+
+    env_desktop = _expand_xdg_user_dir_value(env_map.get("XDG_DESKTOP_DIR", ""), user_home)
+    if env_desktop is not None:
+        return env_desktop
+
+    schreibtisch = user_home / "Schreibtisch"
+    if schreibtisch.is_dir():
+        return schreibtisch
+    desktop = user_home / "Desktop"
+    if desktop.is_dir():
+        return desktop
+    return schreibtisch
 
 
 class SingleInstanceLock:

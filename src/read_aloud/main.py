@@ -243,8 +243,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             model_downloader=container.model_downloader,
             monitor=container.monitor,
             log_file=container.paths.log_file,
+            default_output_dir=container.paths.default_output_dir,
         )
-        window = MainWindow(presenter=presenter, registry=ui_registry)
+        window = MainWindow(
+            presenter=presenter,
+            registry=ui_registry,
+            default_output_dir=container.paths.default_output_dir,
+        )
         app.aboutToQuit.connect(container.close)
 
         presenter.refresh_jobs()

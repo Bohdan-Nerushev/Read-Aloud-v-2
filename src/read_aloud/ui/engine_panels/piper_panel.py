@@ -73,12 +73,12 @@ class PiperSettingsPanel(EngineSettingsPanel):
 
         form = self._create_form_layout()
 
-        self.language_combo = configure_combo_box(QComboBox(), min_contents_length=14)
+        self.language_combo = configure_combo_box(QComboBox(), min_contents_length=10)
         for lang_code, lang_name in PIPER_LANGUAGE_NAMES.items():
             self.language_combo.addItem(lang_name, lang_code)
         self._add_form_row(form, "Language:", self.language_combo)
 
-        self.voice_combo = configure_combo_box(QComboBox(), min_contents_length=18)
+        self.voice_combo = configure_combo_box(QComboBox(), min_contents_length=12)
         self._add_form_row(form, "Voice:", self.voice_combo)
 
         self.workers_spin = QSpinBox()

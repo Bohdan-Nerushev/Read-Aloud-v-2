@@ -690,3 +690,64 @@ def test_startup_failure_marks_job_failed_without_spinning(tmp_path: Path) -> No
         assert fail_count["n"] == 1
     finally:
         orch.stop_background_runner(timeout_sec=2.0)
+
+
+def test_pause_all_and_resume_all_requeues_paused_jobs_and_completes(tmp_path: Path) -> None:
+    import threading
+
+    from read_aloud.application.event_bus import EventBus
+
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    bus = EventBus()
+    paused_event = threading.Event()
+    completed_event = threading.Event()
+    orch_ref: list[JobOrchestrator] = []
+    did_pause = {"flag": False}
+
+    def _on_status(_topic: str, payload: Any) -> None:
+        if payload.get("job_id") == "job-pause-all" and payload.get("status") == JobStatus.PAUSED:
+            paused_event.set()
+
+    def _on_completed(_topic: str, payload: Any) -> None:
+        if payload.get("job_id") == "job-pause-all":
+            completed_event.set()
+
+    def _on_chunk(chunk: Chunk) -> None:
+        if chunk.index == 0 and not did_pause["flag"]:
+            did_pause["flag"] = True
+            orch_ref[0].pause_all()
+
+    bus.subscribe("job_status_changed", _on_status)
+    bus.subscribe("job_completed", _on_completed)
+
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", lifecycle, on_chunk=_on_chunk))
+
+    job = _make_job(tmp_path, "job-pause-all", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "Chunk zero."), Chunk(1, "Chunk one.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+    )
+    orch_ref.append(orch)
+    orch.start_background_runner()
+    try:
+        orch.wake()
+        assert paused_event.wait(timeout=3.0), "Job did not pause after pause_all()"
+        assert repo.get_job("job-pause-all").status == JobStatus.PAUSED  # type: ignore[union-attr]
+
+        # Clicking Resume All must transition PAUSED jobs back to QUEUED and resume execution
+        orch.resume_all()
+        assert completed_event.wait(timeout=3.0), "Job did not resume and complete after resume_all()"
+        final_job = repo.get_job("job-pause-all")
+        assert final_job is not None
+        assert final_job.status == JobStatus.COMPLETED
+        assert final_job.completed_chunks == 2
+        assert lifecycle == ["start:piper", "stop:piper", "start:piper", "stop:piper"]
+    finally:
+        orch.stop_background_runner(timeout_sec=2.0)
