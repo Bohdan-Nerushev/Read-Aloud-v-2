@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1796669936.261175,
-    "seen": 1796671091.1197233,
-    "ast_hash": "2513afdc761b86c469b54adb8246d6f8",
+    "mtime": 1796671144.287604,
+    "seen": 1796671145.4112315,
+    "ast_hash": "aeb3a1f5e8eea3863862dcc7b5ace663",
     "semantic_hash": ""
   },
   "README.md": {
@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/main_window.py": {
-    "mtime": 1796670928.532559,
-    "seen": 1796671091.1197827,
-    "ast_hash": "8be0c62cf07a8785b9043fc1d1e4928b",
+    "mtime": 1796671579.086884,
+    "seen": 1796671624.3376105,
+    "ast_hash": "7685db4c97d2c3de71eddbb4a0727d3f",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/presenter.py": {
@@ -552,15 +552,15 @@
     "semantic_hash": ""
   },
   "tests/ui/test_main_window_headless.py": {
-    "mtime": 1796671018.9641473,
-    "seen": 1796671091.1197977,
-    "ast_hash": "1a5a9aeb70bc709561af2628caec2202",
+    "mtime": 1796671603.6747918,
+    "seen": 1796671624.3376281,
+    "ast_hash": "bf638666125009f73caaa89e6c05aa72",
     "semantic_hash": ""
   },
   "tests/ui/test_widgets_and_theme.py": {
-    "mtime": 1796671018.9421473,
-    "seen": 1796671091.1197984,
-    "ast_hash": "b8593701ac589a712996449c11db268a",
+    "mtime": 1796671603.7217917,
+    "seen": 1796671624.3376317,
+    "ast_hash": "02f6d6b2df23471150767d7ee6a9fbea",
     "semantic_hash": ""
   },
   "tests/unit/test_ffmpeg_processor.py": {
@@ -678,15 +678,15 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/dialogs/delete_weights_dialog.py": {
-    "mtime": 1796669275.4434865,
-    "seen": 1796669391.862156,
-    "ast_hash": "f0dc3ae5efbf3ffd3d6b54ab18bb0ba7",
+    "mtime": 1796671578.9818842,
+    "seen": 1796671624.3375986,
+    "ast_hash": "70df1b136b8975aabc5d5db18f726ff9",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/dialogs/requirements_dialog.py": {
-    "mtime": 1796670837.0299962,
-    "seen": 1796671091.119777,
-    "ast_hash": "b5868668cafe0c9320f67118f8768edf",
+    "mtime": 1796671579.019884,
+    "seen": 1796671624.3376052,
+    "ast_hash": "36560c9062ded86a02b8206d55495774",
     "semantic_hash": ""
   },
   "tests/unit/test_resource_monitor.py": {

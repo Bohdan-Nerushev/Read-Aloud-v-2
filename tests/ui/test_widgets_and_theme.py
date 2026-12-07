@@ -18,6 +18,7 @@ from read_aloud.domain.models import (
 )
 from read_aloud.ui.dialogs import (
     CancelJobDialog,
+    DeleteWeightsDialog,
     EngineRequirementsDialog,
     LocalModelMetricsDialog,
 )
@@ -290,6 +291,20 @@ def test_engine_requirements_dialog_renders_rows_and_note(qtbot) -> None:
     assert dialog.windowTitle() == "Piper TTS — System Requirements"
     assert dialog.row_labels["Compute"].text() == "CPU only"
     assert dialog.note_label.isVisible()
+
+
+def test_delete_weights_dialog_sizing_and_safe_default(qtbot) -> None:
+    dialog = DeleteWeightsDialog("Piper TTS (Local CPU) (uk_UA-ukrainian_tts-medium)")
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+
+    assert dialog.minimumWidth() >= 460
+    assert dialog.width() >= 460
+    assert dialog.cancel_button.isDefault()
+    assert not dialog.delete_button.autoDefault()
+    assert dialog.delete_button.property("variant") == "danger"
+    assert "uk_UA-ukrainian_tts-medium" in dialog.target_value.text()
 
 
 def test_cancel_job_dialog_safe_default_focus_and_fixed_size(qtbot) -> None:

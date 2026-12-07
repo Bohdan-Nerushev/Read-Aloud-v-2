@@ -429,3 +429,35 @@ def test_weights_download_layout_no_overlap_or_clipping(
     assert not detail_rect.intersects(footer_rect), (
         f"Download detail clipped by footer at {width}x{height}: {detail_rect} vs {footer_rect}"
     )
+
+
+def test_popup_dialogs_are_single_instance_and_raised_on_repeat_click(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    # Local Model metrics dialog: repeated clicks reuse single instance
+    window.select_engine("piper")
+    m1 = window.open_metrics_dialog()
+    m2 = window.open_metrics_dialog()
+    assert m1 is m2
+    assert len(window.findChildren(LocalModelMetricsDialog)) == 1
+    m1.close()
+    qtbot.wait(20)
+    assert window._metrics_dialog is None
+
+    # Engine requirements dialog: repeated clicks reuse single instance and update on engine switch
+    r1 = window.open_requirements_dialog()
+    r2 = window.open_requirements_dialog()
+    assert r1 is not None
+    assert r1 is r2
+    assert "Piper" in r1.windowTitle()
+
+    window.select_engine("chatterbox")
+    r3 = window.open_requirements_dialog()
+    assert r3 is r1
+    assert "Chatterbox" in r3.windowTitle()
+    r1.close()
+    qtbot.wait(20)
+    assert window._requirements_dialog is None

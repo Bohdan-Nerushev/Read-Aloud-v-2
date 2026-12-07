@@ -87,6 +87,7 @@ class MainWindow(QMainWindow):
         self._global_paused = False
         self._panels: dict[str, EngineSettingsPanel] = {}
         self._metrics_dialog: LocalModelMetricsDialog | None = None
+        self._requirements_dialog: EngineRequirementsDialog | None = None
 
         self._build_ui()
         self._populate_engine_panels()
@@ -410,7 +411,23 @@ class MainWindow(QMainWindow):
         self._output_dir = path
         self.output_dir_label.setText(f"{path.as_posix()}/")
 
+    @staticmethod
+    def _bring_dialog_to_front(dialog: QWidget) -> None:
+        """Restore minimized dialog if needed, show it, and bring it to the foreground."""
+        if dialog.isMinimized():
+            dialog.setWindowState(
+                (dialog.windowState() & ~Qt.WindowState.WindowMinimized)
+                | Qt.WindowState.WindowActive
+            )
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
     def open_metrics_dialog(self) -> LocalModelMetricsDialog:
+        if self._metrics_dialog is not None:
+            self._bring_dialog_to_front(self._metrics_dialog)
+            return self._metrics_dialog
+
         dialog = LocalModelMetricsDialog(
             self.presenter.latest_metrics,
             self.presenter.latest_system_resources,
@@ -420,7 +437,7 @@ class MainWindow(QMainWindow):
         dialog.refresh_resources_requested.connect(self.presenter.request_system_resources)
         self._metrics_dialog = dialog
         dialog.finished.connect(self._on_metrics_dialog_closed)
-        dialog.show()
+        self._bring_dialog_to_front(dialog)
         return dialog
 
     def open_requirements_dialog(self) -> EngineRequirementsDialog | None:
@@ -428,13 +445,25 @@ class MainWindow(QMainWindow):
         req_info = panel.system_requirements_info() if panel is not None else None
         if req_info is None:
             return None
+
+        if self._requirements_dialog is not None:
+            self._requirements_dialog.set_requirements(
+                req_info.title,
+                req_info.rows,
+                note=req_info.note,
+            )
+            self._bring_dialog_to_front(self._requirements_dialog)
+            return self._requirements_dialog
+
         dialog = EngineRequirementsDialog(
             req_info.title,
             req_info.rows,
             note=req_info.note,
             parent=self,
         )
-        dialog.show()
+        self._requirements_dialog = dialog
+        dialog.finished.connect(self._on_requirements_dialog_closed)
+        self._bring_dialog_to_front(dialog)
         return dialog
 
     def _sync_engine_controls(self) -> None:
@@ -456,6 +485,9 @@ class MainWindow(QMainWindow):
 
     def _on_metrics_dialog_closed(self) -> None:
         self._metrics_dialog = None
+
+    def _on_requirements_dialog_closed(self) -> None:
+        self._requirements_dialog = None
 
     def _on_select_txt(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(

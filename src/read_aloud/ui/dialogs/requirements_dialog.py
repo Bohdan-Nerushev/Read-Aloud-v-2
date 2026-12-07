@@ -1,4 +1,4 @@
-"""Modal info dialog displaying verified system requirements for a local TTS engine."""
+"""Modal/non-modal info dialog displaying verified system requirements for a local TTS engine."""
 
 from __future__ import annotations
 
@@ -27,41 +27,29 @@ class EngineRequirementsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(title)
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(500)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 16, 18, 16)
         root.setSpacing(12)
 
-        heading = QLabel(title)
-        heading.setProperty("role", "paneHeading")
-        root.addWidget(heading)
+        self.heading_label = QLabel()
+        self.heading_label.setProperty("role", "paneHeading")
+        root.addWidget(self.heading_label)
 
         card = QFrame()
         card.setObjectName("metricsCard")
-        form = QFormLayout(card)
-        form.setContentsMargins(14, 12, 14, 12)
-        form.setHorizontalSpacing(16)
-        form.setVerticalSpacing(8)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-
-        self.row_labels: dict[str, QLabel] = {}
-        for key, value in rows:
-            val_label = QLabel(value)
-            val_label.setWordWrap(True)
-            val_label.setProperty("role", "monoPrimary")
-            form.addRow(f"{key}:", val_label)
-            self.row_labels[key] = val_label
+        self._form = QFormLayout(card)
+        self._form.setContentsMargins(14, 12, 14, 12)
+        self._form.setHorizontalSpacing(16)
+        self._form.setVerticalSpacing(8)
+        self._form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         root.addWidget(card)
 
-        self.note_label = QLabel(note)
+        self.note_label = QLabel()
         self.note_label.setProperty("role", "secondary")
         self.note_label.setWordWrap(True)
-        if note:
-            root.addWidget(self.note_label)
-        else:
-            self.note_label.hide()
+        root.addWidget(self.note_label)
 
         actions = QHBoxLayout()
         actions.addStretch(1)
@@ -71,3 +59,32 @@ class EngineRequirementsDialog(QDialog):
         root.addLayout(actions)
 
         self.close_button.clicked.connect(self.accept)
+
+        self.row_labels: dict[str, QLabel] = {}
+        self.set_requirements(title, rows, note=note)
+
+    def set_requirements(
+        self,
+        title: str,
+        rows: tuple[tuple[str, str], ...],
+        *,
+        note: str = "",
+    ) -> None:
+        """Replace displayed requirements in-place so a single dialog instance can be reused."""
+        self.setWindowTitle(title)
+        self.heading_label.setText(title)
+
+        while self._form.rowCount() > 0:
+            self._form.removeRow(0)
+        self.row_labels.clear()
+
+        for key, value in rows:
+            val_label = QLabel(value)
+            val_label.setWordWrap(True)
+            val_label.setProperty("role", "monoPrimary")
+            self._form.addRow(f"{key}:", val_label)
+            self.row_labels[key] = val_label
+
+        self.note_label.setText(note)
+        self.note_label.setVisible(bool(note))
+        self.adjustSize()
