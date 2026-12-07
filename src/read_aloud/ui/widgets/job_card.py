@@ -108,11 +108,11 @@ class JobCardWidget(QFrame):
         self.error_label.hide()
 
         self._actions_spacer = QWidget()
+        self._actions_spacer.setObjectName("actionsSpacer")
         self._actions_spacer.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Preferred,
         )
-        self._actions_spacer.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
         self._pause_icon = _build_media_icon("pause", "#FBBF24")
         self._play_icon = _build_media_icon("play", "#4ADE80")

@@ -516,9 +516,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/job_card.py": {
-    "mtime": 1796676908.8038425,
-    "seen": 1796677027.3193402,
-    "ast_hash": "d023cdfba253e5ef32cb5ecac168c5f0",
+    "mtime": 1796677213.0040095,
+    "seen": 1796677230.2708695,
+    "ast_hash": "c037c21bb91503beb8a888879d45e9a7",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/model_status_pill.py": {
@@ -558,9 +558,9 @@
     "semantic_hash": ""
   },
   "tests/ui/test_widgets_and_theme.py": {
-    "mtime": 1796676980.2578826,
-    "seen": 1796677027.3193572,
-    "ast_hash": "35dfa4ecb0d59bc6bfcb6cdbfb1f60f8",
+    "mtime": 1796677213.0610094,
+    "seen": 1796677230.270883,
+    "ast_hash": "25cbe837f72a28b8dceeaffb768e6a3e",
     "semantic_hash": ""
   },
   "tests/unit/test_ffmpeg_processor.py": {

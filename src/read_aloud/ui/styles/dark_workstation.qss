@@ -494,6 +494,11 @@ QFrame#jobCard {
     border-radius: 4px;
 }
 
+QFrame#jobCard QWidget#actionsSpacer {
+    background-color: transparent;
+    border: none;
+}
+
 QFrame#jobCard[running="true"] {
     border: 1.5px solid #E5A00D;
 }

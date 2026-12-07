@@ -435,6 +435,29 @@ def test_queue_list_and_job_card_states(qtbot) -> None:
     assert running_card.pause_resume_btn.accessibleName() == "Resume"
     assert not running_card.pause_resume_btn.icon().isNull()
 
+    # Completed card hides pause/retry/error and keeps cancel_btn pinned to the right edge
+    completed_job = Job(
+        id="job-1",
+        source_path=Path("/books/dune.txt"),
+        source_name="dune.txt",
+        output_name="dune",
+        output_dir=Path("final"),
+        export_format=ExportFormat.MP3,
+        engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
+        status=JobStatus.COMPLETED,
+        total_chunks=68,
+        completed_chunks=68,
+    )
+    running_card.resize(520, 98)
+    running_card.show()
+    qtbot.waitExposed(running_card)
+    running_card.update_job(completed_job)
+    qtbot.wait(20)
+    assert not running_card.pause_resume_btn.isVisible()
+    assert not running_card.retry_btn.isVisible()
+    assert running_card.cancel_btn.isVisible()
+    assert running_card.cancel_btn.geometry().right() >= running_card.width() - 20
+
     # Per-job ETA updates cleanly
     queue.update_etas({"job-1": "ETA ~1m 15s", "job-2": ""})
     assert running_card.eta_label.isVisible()
