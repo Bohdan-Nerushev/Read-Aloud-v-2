@@ -1,0 +1,250 @@
+"""Headless MainWindow geometry, responsiveness jitter, and visual regression tests."""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageChops
+from PySide6.QtCore import QRect, QTimer
+from PySide6.QtWidgets import QComboBox, QPushButton, QWidget
+
+from read_aloud.domain.configs import ExportFormat
+from read_aloud.domain.models import EngineSnapshot, Job, JobStatus, RuntimeMetrics
+from read_aloud.ui.dialogs import CancelJobDialog, LocalModelMetricsDialog
+from read_aloud.ui.main_window import MainWindow
+from read_aloud.ui.presenter import AppPresenter
+
+pytestmark = pytest.mark.ui
+
+
+def _populate_demo_state(window: MainWindow) -> None:
+    window.set_source_file(Path("/home/user/Books/kobzar_shevchenko_complete_edition.txt"))
+    window.select_engine("chatterbox")
+    window.presenter.emit_metrics(
+        RuntimeMetrics(
+            status="active",
+            engine_id="chatterbox",
+            device="cuda",
+            ram_rss_mb=1240.5,
+            vram_used_mb=4120.0,
+            active_workers=1,
+            uptime_sec=63.4,
+        )
+    )
+    window.presenter.emit_crash_recovered(1)
+    window.presenter.emit_jobs_updated(
+        [
+            Job(
+                id="01J00000000000000000000001",
+                source_path=Path("/books/chapter_01.txt"),
+                source_name="chapter_01.txt",
+                output_name="kobzar_chapter_01",
+                output_dir=Path("final"),
+                export_format=ExportFormat.MP3,
+                engine_snapshot=EngineSnapshot("chatterbox", "Chatterbox TTS (Local GPU/CPU)"),
+                status=JobStatus.RUNNING,
+                total_chunks=68,
+                completed_chunks=42,
+            ),
+            Job(
+                id="01J00000000000000000000002",
+                source_path=Path("/books/chapter_02.txt"),
+                source_name="chapter_02.txt",
+                output_name="kobzar_chapter_02",
+                output_dir=Path("final"),
+                export_format=ExportFormat.WAV,
+                engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
+                status=JobStatus.PAUSED,
+                total_chunks=50,
+                completed_chunks=15,
+            ),
+            Job(
+                id="01J00000000000000000000003",
+                source_path=Path("/books/chapter_03.txt"),
+                source_name="chapter_03.txt",
+                output_name="kobzar_chapter_03",
+                output_dir=Path("final"),
+                export_format=ExportFormat.MP3,
+                engine_snapshot=EngineSnapshot("edge", "Edge TTS (Online)"),
+                status=JobStatus.FAILED,
+                total_chunks=30,
+                completed_chunks=4,
+                error_message="HTTP 403: Update edge-tts package",
+            ),
+        ]
+    )
+
+
+def _assert_siblings_non_overlapping(container: QWidget, widgets: list[QWidget]) -> None:
+    rects: list[tuple[str, QRect]] = []
+    for w in widgets:
+        if not w.isVisible():
+            continue
+        top_left = w.mapTo(container, w.rect().topLeft())
+        rect = QRect(top_left, w.size())
+        assert rect.width() > 0 and rect.height() > 0, f"Collapsed widget: {w}"
+        rects.append((w.objectName() or w.__class__.__name__, rect))
+
+    for i in range(len(rects)):
+        name_a, rect_a = rects[i]
+        for j in range(i + 1, len(rects)):
+            name_b, rect_b = rects[j]
+            assert not rect_a.intersects(rect_b), (
+                f"Overlap detected between {name_a} ({rect_a}) and {name_b} ({rect_b})"
+            )
+
+
+def _image_diff_percent(path_a: Path, path_b: Path) -> float:
+    img_a = Image.open(path_a).convert("RGB")
+    img_b = Image.open(path_b).convert("RGB")
+    assert img_a.size == img_b.size
+    diff = ImageChops.difference(img_a, img_b)
+    pixels = diff.get_flattened_data()
+    changed = sum(1 for r, g, b in pixels if (r or g or b))
+    total = img_a.width * img_a.height
+    return (changed / total) * 100.0
+
+
+@pytest.mark.parametrize(("width", "height"), [(1280, 800), (900, 650)])
+def test_main_window_layout_geometry_no_clipping_and_visual_regression(
+    qtbot, tmp_path: Path, width: int, height: int
+) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    _populate_demo_state(window)
+    window.resize(width, height)
+    window.show()
+    qtbot.waitExposed(window)
+    qtbot.wait(50)
+
+    # Minimum size and splitter checks
+    assert window.minimumSize().width() == 880
+    assert window.minimumSize().height() == 620
+    assert window.width() == width
+    assert window.height() == height
+
+    # Pinned footer CTA MUST be outside QScrollArea and fully visible inside viewport
+    assert not window.inspector_scroll.isAncestorOf(window.inspector_footer)
+    assert window.add_to_queue_btn.isVisible()
+    cta_rect = QRect(
+        window.add_to_queue_btn.mapTo(window, window.add_to_queue_btn.rect().topLeft()),
+        window.add_to_queue_btn.size(),
+    )
+    assert window.rect().contains(cta_rect), f"Footer CTA clipped at {width}x{height}: {cta_rect}"
+
+    # Header controls must not overlap and must fit inside header bar
+    _assert_siblings_non_overlapping(
+        window.header_bar,
+        [window.global_pause_btn, window.model_status_pill],
+    )
+
+    # All combo boxes must use AdjustToMinimumContentsLengthWithIcon
+    for combo in window.findChildren(QComboBox):
+        assert (
+            combo.sizeAdjustPolicy()
+            == QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+
+    # No unescaped single ampersand in any QPushButton
+    for btn in window.findChildren(QPushButton):
+        cleaned = btn.text().replace("&&", "")
+        assert "&" not in cleaned, f"Unescaped mnemonic in button: {btn.text()!r}"
+
+    # Capture screenshot via widget.grab().save(...) and verify deterministic render (<= 0.5% diff)
+    shot_1 = tmp_path / f"main_window_{width}x{height}_a.png"
+    shot_2 = tmp_path / f"main_window_{width}x{height}_b.png"
+    assert window.grab().save(str(shot_1))
+    assert window.grab().save(str(shot_2))
+    assert shot_1.stat().st_size > 1000
+    assert _image_diff_percent(shot_1, shot_2) <= 0.5
+
+    # Optionally export screenshots to artifact directory when requested
+    export_dir = os.environ.get("READ_ALOUD_SCREENSHOT_DIR")
+    if export_dir:
+        out_path = Path(export_dir) / f"main_window_{width}x{height}.png"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        assert window.grab().save(str(out_path))
+
+
+def test_dialogs_render_cleanly_without_overlap(qtbot, tmp_path: Path) -> None:
+    metrics_dialog = LocalModelMetricsDialog(
+        RuntimeMetrics(
+            status="active",
+            engine_id="chatterbox",
+            device="cuda",
+            ram_rss_mb=1024.0,
+            vram_used_mb=3900.0,
+            active_workers=1,
+            uptime_sec=12.5,
+        )
+    )
+    qtbot.addWidget(metrics_dialog)
+    metrics_dialog.show()
+    qtbot.waitExposed(metrics_dialog)
+    _assert_siblings_non_overlapping(
+        metrics_dialog,
+        [metrics_dialog.unload_button, metrics_dialog.close_button],
+    )
+    assert metrics_dialog.grab().save(str(tmp_path / "metrics_dialog.png"))
+
+    cancel_dialog = CancelJobDialog("kobzar_chapter_01")
+    qtbot.addWidget(cancel_dialog)
+    cancel_dialog.show()
+    qtbot.waitExposed(cancel_dialog)
+    _assert_siblings_non_overlapping(
+        cancel_dialog,
+        [cancel_dialog.keep_button, cancel_dialog.cancel_job_button],
+    )
+    assert cancel_dialog.grab().save(str(tmp_path / "cancel_dialog.png"))
+
+
+def test_ui_event_loop_jitter_under_50ms_during_background_queued_updates(qtbot) -> None:
+    presenter = AppPresenter()
+    window = MainWindow(presenter=presenter)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    interval_ms = 20
+    timestamps: list[float] = []
+    timer = QTimer()
+    timer.setInterval(interval_ms)
+    timer.timeout.connect(lambda: timestamps.append(time.perf_counter()))
+    timer.start()
+
+    done = threading.Event()
+
+    def background_emitter() -> None:
+        for i in range(1, 21):
+            presenter.emit_metrics(
+                RuntimeMetrics(
+                    status="active",
+                    engine_id="piper",
+                    device="cpu",
+                    ram_rss_mb=150.0 + i,
+                    vram_used_mb=0.0,
+                    active_workers=2,
+                    uptime_sec=float(i),
+                )
+            )
+            time.sleep(0.01)
+        done.set()
+
+    worker = threading.Thread(target=background_emitter, daemon=True)
+    worker.start()
+    qtbot.waitUntil(done.is_set, timeout=3000)
+    qtbot.wait(60)
+    timer.stop()
+    worker.join(timeout=1.0)
+
+    assert len(timestamps) >= 5
+    max_jitter_ms = max(
+        abs((timestamps[i] - timestamps[i - 1]) * 1000.0 - interval_ms)
+        for i in range(1, len(timestamps))
+    )
+    assert max_jitter_ms < 50.0, f"Event loop jitter too high: {max_jitter_ms:.2f} ms"
+    assert window.model_status_pill.is_active
