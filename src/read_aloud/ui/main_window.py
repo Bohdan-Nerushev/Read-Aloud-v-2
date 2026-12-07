@@ -124,7 +124,7 @@ class MainWindow(QMainWindow):
     def _build_inspector_pane(self) -> QFrame:
         pane = QFrame()
         pane.setObjectName("inspectorPane")
-        pane.setMinimumWidth(340)
+        pane.setMinimumWidth(380)
         pane_layout = QVBoxLayout(pane)
         pane_layout.setContentsMargins(0, 0, 0, 0)
         pane_layout.setSpacing(0)
@@ -153,8 +153,13 @@ class MainWindow(QMainWindow):
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         )
         source_form.setFieldGrowthPolicy(
-            QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow
+            QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
         )
+
+        def _add_form_row(form: QFormLayout, label_text: str, field: QWidget) -> None:
+            label = QLabel(label_text)
+            label.setMinimumWidth(92)
+            form.addRow(label, field)
 
         # Active file picker row
         file_row_widget = QWidget()
@@ -167,12 +172,12 @@ class MainWindow(QMainWindow):
         self.active_file_label.setProperty("role", "mono")
         file_row.addWidget(self.select_file_btn)
         file_row.addWidget(self.active_file_label, 1)
-        source_form.addRow("Input file:", file_row_widget)
+        _add_form_row(source_form, "Input file:", file_row_widget)
 
         # Output filename
         self.output_name_edit = QLineEdit()
         self.output_name_edit.setPlaceholderText("Derived from TXT filename")
-        source_form.addRow("Output name:", self.output_name_edit)
+        _add_form_row(source_form, "Output name:", self.output_name_edit)
 
         # Output directory (defaults to final/)
         out_dir_widget = QWidget()
@@ -185,7 +190,7 @@ class MainWindow(QMainWindow):
         self.output_dir_btn.setProperty("variant", "compact")
         out_dir_row.addWidget(self.output_dir_label, 1)
         out_dir_row.addWidget(self.output_dir_btn)
-        source_form.addRow("Output dir:", out_dir_widget)
+        _add_form_row(source_form, "Output dir:", out_dir_widget)
 
         # Export format selector (MP3 default, WAV)
         self.format_combo = QComboBox()
@@ -195,11 +200,11 @@ class MainWindow(QMainWindow):
         self.format_combo.setMinimumContentsLength(16)
         self.format_combo.addItem("MP3 (128k mono)", ExportFormat.MP3)
         self.format_combo.addItem("WAV (PCM 16-bit)", ExportFormat.WAV)
-        source_form.addRow("Format:", self.format_combo)
+        _add_form_row(source_form, "Format:", self.format_combo)
 
         content_layout.addLayout(source_form)
 
-        # Engine selector + dynamic stacked panel
+        # Engine selector + framed dynamic stacked panel
         engine_heading = QLabel("TTS engine")
         engine_heading.setProperty("role", "paneHeading")
         content_layout.addWidget(engine_heading)
@@ -212,7 +217,7 @@ class MainWindow(QMainWindow):
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         )
         engine_form.setFieldGrowthPolicy(
-            QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow
+            QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
         )
 
         self.engine_combo = QComboBox()
@@ -220,11 +225,18 @@ class MainWindow(QMainWindow):
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.engine_combo.setMinimumContentsLength(24)
-        engine_form.addRow("Engine:", self.engine_combo)
+        _add_form_row(engine_form, "Engine:", self.engine_combo)
         content_layout.addLayout(engine_form)
 
+        self.engine_settings_card = QFrame()
+        self.engine_settings_card.setObjectName("engineSettingsCard")
+        card_layout = QVBoxLayout(self.engine_settings_card)
+        card_layout.setContentsMargins(12, 12, 12, 12)
+        card_layout.setSpacing(0)
+
         self.engine_stack = QStackedWidget()
-        content_layout.addWidget(self.engine_stack)
+        card_layout.addWidget(self.engine_stack)
+        content_layout.addWidget(self.engine_settings_card)
         content_layout.addStretch(1)
 
         self.inspector_scroll.setWidget(scroll_content)

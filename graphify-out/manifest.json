@@ -6,8 +6,8 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1796663320.423981,
-    "seen": 1796663330.699132,
+    "mtime": 1796663362.0840595,
+    "seen": 1796663766.196397,
     "ast_hash": "4c36e7dbb5eb07608ff78b01504082e5",
     "semantic_hash": ""
   },
@@ -462,15 +462,15 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/base.py": {
-    "mtime": 1796651645.103722,
-    "seen": 1796651646.6123693,
-    "ast_hash": "c9fad6949d93a02e24a7f09f0ac1ffbe",
+    "mtime": 1796663755.4288802,
+    "seen": 1796663766.1964774,
+    "ast_hash": "59814720aca3a4b6cfc154b5e2124c4e",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/chatterbox_panel.py": {
-    "mtime": 1796651645.103722,
-    "seen": 1796651646.6123707,
-    "ast_hash": "95c5468ce693d12cd1e790afcdabd00b",
+    "mtime": 1796663819.8817947,
+    "seen": 1796663828.6073613,
+    "ast_hash": "c70e840465b57541d63ea6dd4f3b342b",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/edge_panel.py": {
@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/main_window.py": {
-    "mtime": 1796659036.223839,
-    "seen": 1796659062.6630023,
-    "ast_hash": "76dde2d7d55e67cc7dde7be921087332",
+    "mtime": 1796663755.4218802,
+    "seen": 1796663766.1964846,
+    "ast_hash": "f3378857e138a7fbd537a9c6ebde2101",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/presenter.py": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/hybrid_weights_widget.py": {
-    "mtime": 1796651645.1049876,
-    "seen": 1796651646.6123807,
-    "ast_hash": "a45c442e3546e2ef37c909fb6364121c",
+    "mtime": 1796663789.8356693,
+    "seen": 1796663799.0422156,
+    "ast_hash": "5f653556946eefc65b68a1766bc8507b",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/job_card.py": {

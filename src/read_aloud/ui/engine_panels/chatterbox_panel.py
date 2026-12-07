@@ -105,6 +105,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
 
         # Reference audio picker row
         ref_container = QWidget()
+        ref_container.setObjectName("fieldRow")
         ref_layout = QHBoxLayout(ref_container)
         ref_layout.setContentsMargins(0, 0, 0, 0)
         ref_layout.setSpacing(6)

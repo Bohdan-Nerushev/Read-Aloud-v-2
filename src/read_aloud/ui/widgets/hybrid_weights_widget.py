@@ -45,6 +45,7 @@ class HybridWeightsWidget(QWidget):
         dialog_title: str = "Select Local Weights Directory",
     ) -> None:
         super().__init__(parent)
+        self.setObjectName("hybridWeightsWidget")
         self._validator: WeightsValidator = validator or _default_validator
         self._dialog_title = dialog_title
         self._weights_dir: Path | None = None
@@ -65,10 +66,9 @@ class HybridWeightsWidget(QWidget):
         self.select_dir_button = QPushButton("Select Local Dir...")
         self.select_dir_button.setProperty("variant", "compact")
 
-        buttons.addWidget(self.download_button)
+        buttons.addWidget(self.download_button, 1)
         buttons.addWidget(self.cancel_download_button)
-        buttons.addWidget(self.select_dir_button)
-        buttons.addStretch(1)
+        buttons.addWidget(self.select_dir_button, 1)
         root.addLayout(buttons)
 
         self.progress_bar = QProgressBar()

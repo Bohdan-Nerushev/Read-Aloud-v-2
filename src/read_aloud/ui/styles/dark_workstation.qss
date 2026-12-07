@@ -61,6 +61,20 @@ QFrame#inspectorPane QWidget {
     border: none;
 }
 
+QFrame#inspectorPane QFrame#engineSettingsCard {
+    background-color: #16191E;
+    border: 1px solid #3D4552;
+    border-radius: 6px;
+}
+
+QFrame#inspectorPane QFrame#engineSettingsCard QStackedWidget,
+QFrame#inspectorPane QFrame#engineSettingsCard QStackedWidget > QWidget,
+QFrame#inspectorPane QFrame#engineSettingsCard QWidget#hybridWeightsWidget,
+QFrame#inspectorPane QFrame#engineSettingsCard QWidget#fieldRow {
+    background-color: transparent;
+    border: none;
+}
+
 QFrame#inspectorPane QLineEdit,
 QFrame#inspectorPane QComboBox,
 QFrame#inspectorPane QSpinBox,
