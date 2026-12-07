@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from read_aloud.domain.configs import ExportFormat
 from read_aloud.domain.models import EngineSnapshot, Job, RuntimeMetrics
 from read_aloud.ui.dialogs.cancel_dialog import CancelJobDialog
+from read_aloud.ui.dialogs.delete_weights_dialog import DeleteWeightsDialog
 from read_aloud.ui.dialogs.metrics_dialog import LocalModelMetricsDialog
 from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
 from read_aloud.ui.engine_panels.registry import (
@@ -305,16 +306,10 @@ class MainWindow(QMainWindow):
                 weights_widget.download_cancelled.connect(
                     lambda eid=engine_id: self.presenter.cancel_weights_download(eid)
                 )
-            weights_widget = getattr(panel, "weights_widget", None)
-            if isinstance(weights_widget, HybridWeightsWidget):
-                weights_widget.download_requested.connect(
-                    lambda eid=engine_id, p=panel: self.presenter.start_weights_download(
-                        eid, p.get_config()
-                    )
+                weights_widget.delete_requested.connect(
+                    lambda eid=engine_id, p=panel: self._on_delete_weights_requested(eid, p)
                 )
-                weights_widget.download_cancelled.connect(
-                    lambda eid=engine_id: self.presenter.cancel_weights_download(eid)
-                )
+                self._detect_existing_weights(engine_id, weights_widget)
 
         self.engine_combo.blockSignals(False)
         if self.engine_combo.count() > 0:
@@ -349,9 +344,6 @@ class MainWindow(QMainWindow):
         self.presenter.oom_occurred.connect(self._on_oom_occurred, queued)
         self.presenter.crash_recovered.connect(self._on_crash_recovered, queued)
         self.presenter.error_occurred.connect(self._on_error_occurred, queued)
-        self.presenter.download_progress.connect(self._on_download_progress, queued)
-        self.presenter.download_finished.connect(self._on_download_finished, queued)
-        self.presenter.download_failed.connect(self._on_download_failed, queued)
         self.presenter.download_progress.connect(self._on_download_progress, queued)
         self.presenter.download_finished.connect(self._on_download_finished, queued)
         self.presenter.download_failed.connect(self._on_download_failed, queued)
@@ -507,6 +499,36 @@ class MainWindow(QMainWindow):
     def _on_error_occurred(self, message: str) -> None:
         self._show_validation_error(message)
 
+    def _detect_existing_weights(self, engine_id: str, widget: HybridWeightsWidget) -> None:
+        models_dir = self.presenter.models_dir()
+        if models_dir is None:
+            return
+        candidate = models_dir / engine_id
+        if candidate.is_dir() and any(candidate.iterdir()):
+            widget.set_weights_dir(candidate)
+
+    def _on_delete_weights_requested(self, engine_id: str, panel: EngineSettingsPanel) -> None:
+        widget = self._weights_widget_for(engine_id)
+        if widget is None:
+            return
+        cfg = panel.get_config()
+        voice = str(cfg.get("voice") or "").strip()
+        target_label = f"{panel.display_name} ({voice})" if voice else panel.display_name
+        dialog = DeleteWeightsDialog(target_label, parent=self)
+        if dialog.exec() != DeleteWeightsDialog.DialogCode.Accepted:
+            return
+        try:
+            self.presenter.delete_weights(engine_id, cfg)
+        except Exception as exc:
+            self._show_validation_error(f"Failed to delete weights: {exc}")
+            return
+        if engine_id == "piper" and widget.weights_dir is not None:
+            widget.revalidate()
+            if not widget.is_valid:
+                widget._set_status_text("Weights deleted", role="secondary")
+        else:
+            widget.clear_weights("Weights deleted")
+
     def _on_download_progress(self, engine_id: str, percent: int, detail: str) -> None:
         widget = self._weights_widget_for(engine_id)
         if widget is not None:
@@ -525,26 +547,6 @@ class MainWindow(QMainWindow):
     def _weights_widget_for(self, engine_id: str) -> HybridWeightsWidget | None:
         panel = self._panels.get(engine_id)
         widget = getattr(panel, "weights_widget", None) if panel is not None else None
-        return widget if isinstance(widget, HybridWeightsWidget) else None
-
-    def _on_download_progress(self, engine_id: str, percent: int, detail: str) -> None:
-        widget = self._weights_widget_for(engine_id)
-        if widget is not None:
-            widget.set_download_progress(percent, detail)
-
-    def _on_download_finished(self, engine_id: str, target_dir: Path) -> None:
-        widget = self._weights_widget_for(engine_id)
-        if widget is not None:
-            widget.finish_download(target_dir)
-
-    def _on_download_failed(self, engine_id: str, reason: str) -> None:
-        widget = self._weights_widget_for(engine_id)
-        if widget is not None:
-            widget.fail_download(reason)
-
-    def _weights_widget_for(self, engine_id: str) -> HybridWeightsWidget | None:
-        panel = self._panels.get(engine_id)
-        widget = getattr(panel, "weights_widget", None)
         return widget if isinstance(widget, HybridWeightsWidget) else None
 
     def _show_validation_error(self, message: str) -> None:

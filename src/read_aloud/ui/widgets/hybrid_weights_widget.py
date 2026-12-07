@@ -1,4 +1,4 @@
-"""Hybrid local weights manager widget: in-app download + local directory picker."""
+"""Local model weights manager widget: download, progress/cancel, and delete."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ from read_aloud.ui.widgets.elided_label import ElidedLabel
 
 WeightsValidator = Callable[[Path], tuple[bool, str]]
 
+EMPTY_WEIGHTS_LABEL = "Not downloaded"
+
 
 def _default_validator(path: Path) -> tuple[bool, str]:
     if not path.exists() or not path.is_dir():
@@ -29,10 +31,11 @@ def _default_validator(path: Path) -> tuple[bool, str]:
 
 
 class HybridWeightsWidget(QWidget):
-    """Supports both in-app weight download (with progress/cancel) and local dir selection."""
+    """Manages in-app model weights download (with progress/cancel) and deletion."""
 
     download_requested = Signal()
     download_cancelled = Signal()
+    delete_requested = Signal()
     directory_selected = Signal(object)
     validity_changed = Signal(bool)
 
@@ -58,16 +61,20 @@ class HybridWeightsWidget(QWidget):
         top_row = QHBoxLayout()
         top_row.setContentsMargins(0, 0, 0, 0)
         top_row.setSpacing(6)
-        self.path_label = ElidedLabel("No weights directory selected")
+        self.path_label = ElidedLabel(EMPTY_WEIGHTS_LABEL)
         self.path_label.setProperty("role", "mono")
         self.download_button = QPushButton("Download Weights")
         self.download_button.setProperty("variant", "compact")
+        self.delete_button = QPushButton("Delete Weights")
+        self.delete_button.setProperty("variant", "danger")
+        self.delete_button.hide()
         self.cancel_download_button = QPushButton("Cancel")
         self.cancel_download_button.setProperty("variant", "danger")
         self.cancel_download_button.hide()
 
         top_row.addWidget(self.path_label, 1)
         top_row.addWidget(self.download_button)
+        top_row.addWidget(self.delete_button)
         top_row.addWidget(self.cancel_download_button)
         root.addLayout(top_row)
 
@@ -79,12 +86,13 @@ class HybridWeightsWidget(QWidget):
         self.progress_bar.hide()
         root.addWidget(self.progress_bar)
 
-        self.status_label = QLabel("Weights not configured")
+        self.status_label = QLabel("Weights not downloaded")
         self.status_label.setProperty("role", "secondary")
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
 
         self.download_button.clicked.connect(self._on_download_clicked)
+        self.delete_button.clicked.connect(self._on_delete_clicked)
         self.cancel_download_button.clicked.connect(self._on_cancel_clicked)
 
     @property
@@ -102,26 +110,39 @@ class HybridWeightsWidget(QWidget):
     def set_weights_dir(self, path: Path | str | None) -> bool:
         """Set and validate a local weights directory."""
         if not path:
-            self._weights_dir = None
-            self.path_label.setText("No weights directory selected")
-            self._set_validation_state(False, "Weights not configured", role="secondary")
+            self.clear_weights()
             return False
 
         resolved = Path(path)
         self._weights_dir = resolved
-        self.path_label.setText(str(resolved))
         ok, message = self._validator(resolved)
+        self.path_label.setText(str(resolved) if ok else EMPTY_WEIGHTS_LABEL)
         self._set_validation_state(ok, message, role="success" if ok else "error")
         self.directory_selected.emit(resolved)
         return ok
+
+    def revalidate(self) -> bool:
+        """Re-check current weights_dir (e.g. after switching Piper voice)."""
+        if self._weights_dir is None:
+            self._sync_action_buttons()
+            return False
+        ok, message = self._validator(self._weights_dir)
+        self.path_label.setText(str(self._weights_dir) if ok else EMPTY_WEIGHTS_LABEL)
+        self._set_validation_state(ok, message, role="success" if ok else "secondary")
+        return ok
+
+    def clear_weights(self, message: str = "Weights not downloaded") -> None:
+        """Reset widget to unloaded state and restore Download Weights button."""
+        self._weights_dir = None
+        self.path_label.setText(EMPTY_WEIGHTS_LABEL)
+        self._set_validation_state(False, message, role="secondary")
 
     def start_download(self) -> None:
         """Transition widget into active download state."""
         self._is_downloading = True
         self.progress_bar.setValue(0)
         self.progress_bar.show()
-        self.download_button.setEnabled(False)
-        self.cancel_download_button.show()
+        self._sync_action_buttons()
         self._set_status_text("Downloading model weights...", role="secondary")
 
     def set_download_progress(self, percent: int, detail: str = "") -> None:
@@ -146,12 +167,31 @@ class HybridWeightsWidget(QWidget):
     def _end_download_ui(self) -> None:
         self._is_downloading = False
         self.progress_bar.hide()
-        self.cancel_download_button.hide()
-        self.download_button.setEnabled(True)
+        self._sync_action_buttons()
+
+    def _sync_action_buttons(self) -> None:
+        if self._is_downloading:
+            self.delete_button.hide()
+            self.download_button.show()
+            self.download_button.setEnabled(False)
+            self.cancel_download_button.show()
+        elif self._is_valid:
+            self.cancel_download_button.hide()
+            self.download_button.hide()
+            self.delete_button.show()
+            self.delete_button.setEnabled(True)
+        else:
+            self.cancel_download_button.hide()
+            self.delete_button.hide()
+            self.download_button.show()
+            self.download_button.setEnabled(True)
 
     def _on_download_clicked(self) -> None:
         self.start_download()
         self.download_requested.emit()
+
+    def _on_delete_clicked(self) -> None:
+        self.delete_requested.emit()
 
     def _on_cancel_clicked(self) -> None:
         self._end_download_ui()
@@ -161,6 +201,7 @@ class HybridWeightsWidget(QWidget):
     def _set_validation_state(self, valid: bool, message: str, *, role: str) -> None:
         changed = valid != self._is_valid
         self._is_valid = valid
+        self._sync_action_buttons()
         self._set_status_text(message, role=role)
         if changed:
             self.validity_changed.emit(valid)

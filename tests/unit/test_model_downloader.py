@@ -267,3 +267,110 @@ def test_main_window_download_button_wires_to_trusted_downloader(
 
     assert weights_widget.weights_dir == tmp_path / "models" / "piper"
     assert (tmp_path / "models" / "piper" / "uk_UA-ukrainian_tts-medium.onnx").is_file()
+
+
+def test_redirect_handler_captures_x_linked_etag_and_ignores_cdn_etag() -> None:
+    from read_aloud.infrastructure.models.downloader import _extract_sha256_header
+
+    real_sha = hashlib.sha256(b"real-onnx-payload").hexdigest()
+    xet_cas_hash = "6" * 64
+    handler = _TrustedHttpsRedirectHandler(
+        allowed_exact_hosts=TRUSTED_EXACT_HOSTS,
+        allowed_suffixes=TRUSTED_HOST_SUFFIXES,
+    )
+    handler.reset_linked_sha256()
+    req = urllib.request.Request(
+        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/low/en_US-amy-low.onnx"
+    )
+    handler.redirect_request(
+        req,
+        None,
+        302,
+        "Found",
+        {"X-Linked-Etag": f'"{real_sha}"'},
+        "https://us.aws.cdn.hf.co/xet-bridge-us/abc/file",
+    )
+    assert handler.get_linked_sha256() == real_sha
+    # Final CDN response ETag (XetHub CAS hash) must NOT be treated as file SHA-256.
+    assert _extract_sha256_header({"ETag": f'"{xet_cas_hash}"'}) is None
+
+
+@pytest.mark.parametrize("engine_id", ["piper", "chatterbox"])
+def test_main_window_download_and_delete_weights_flow_for_piper_and_chatterbox(
+    qtbot: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    engine_id: str,
+) -> None:
+    from read_aloud.ui.dialogs.delete_weights_dialog import DeleteWeightsDialog
+    from read_aloud.ui.main_window import MainWindow
+    from read_aloud.ui.presenter import AppPresenter
+
+    if engine_id == "piper":
+        specs = build_piper_manifest("uk_UA-ukrainian_tts-medium")
+    else:
+        specs = build_chatterbox_manifest()
+
+    payloads = {
+        spec.url: (
+            f"payload-{idx}".encode(),
+            hashlib.sha256(f"payload-{idx}".encode()).hexdigest(),
+        )
+        for idx, spec in enumerate(specs)
+    }
+    downloader = TrustedModelDownloader(
+        tmp_path / "models",
+        opener=_FakeOpener(payloads),  # type: ignore[arg-type]
+    )
+    presenter = AppPresenter(model_downloader=downloader)
+    window = MainWindow(presenter=presenter)
+    qtbot.addWidget(window)
+    window.show()
+
+    window.select_engine(engine_id)
+    panel = window.current_engine_panel()
+    assert panel is not None
+    weights_widget = getattr(panel, "weights_widget")
+
+    # Initial state: short label + Download Weights visible, Delete Weights hidden
+    assert weights_widget.path_label.full_text() == "Not downloaded"
+    assert weights_widget.download_button.isVisible()
+    assert not weights_widget.delete_button.isVisible()
+
+    # Download weights -> button switches to Delete Weights
+    weights_widget.download_button.click()
+    qtbot.waitUntil(
+        lambda: weights_widget.is_valid and not weights_widget.is_downloading,
+        timeout=5000,
+    )
+    assert not weights_widget.download_button.isVisible()
+    assert weights_widget.delete_button.isVisible()
+    target_dir = tmp_path / "models" / engine_id
+    for spec in specs:
+        assert (target_dir / spec.filename).is_file()
+
+    # Cancelling warning dialog keeps weights and Delete Weights button
+    monkeypatch.setattr(
+        DeleteWeightsDialog,
+        "exec",
+        lambda self: DeleteWeightsDialog.DialogCode.Rejected,
+    )
+    weights_widget.delete_button.click()
+    assert weights_widget.is_valid
+    assert weights_widget.delete_button.isVisible()
+    for spec in specs:
+        assert (target_dir / spec.filename).is_file()
+
+    # Confirming warning dialog removes files and restores Download Weights button
+    monkeypatch.setattr(
+        DeleteWeightsDialog,
+        "exec",
+        lambda self: DeleteWeightsDialog.DialogCode.Accepted,
+    )
+    weights_widget.delete_button.click()
+    assert not weights_widget.is_valid
+    assert weights_widget.download_button.isVisible()
+    assert not weights_widget.delete_button.isVisible()
+    assert weights_widget.path_label.full_text() == "Not downloaded"
+    for spec in specs:
+        assert not (target_dir / spec.filename).exists()

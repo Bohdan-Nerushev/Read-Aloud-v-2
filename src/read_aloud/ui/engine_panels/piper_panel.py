@@ -78,7 +78,7 @@ class PiperSettingsPanel(EngineSettingsPanel):
         self._add_form_row(form, "Noise scale:", self.noise_spin)
 
         self.weights_widget = HybridWeightsWidget(
-            validator=_validate_piper_weights,
+            validator=self._validate_selected_voice_weights,
             dialog_title="Select Piper Voice Weights Directory",
         )
         self._add_form_row(form, "Model weights:", self.weights_widget)
@@ -88,7 +88,7 @@ class PiperSettingsPanel(EngineSettingsPanel):
         self._select_language(DEFAULT_PIPER_LANGUAGE)
 
         self.language_combo.currentIndexChanged.connect(self._on_language_changed)
-        self.voice_combo.currentIndexChanged.connect(lambda _: self.config_changed.emit())
+        self.voice_combo.currentIndexChanged.connect(self._on_voice_changed)
         self.workers_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.onnx_threads_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.speed_spin.valueChanged.connect(lambda _: self.config_changed.emit())
@@ -117,8 +117,22 @@ class PiperSettingsPanel(EngineSettingsPanel):
             self.voice_combo.addItem(format_piper_voice_label(lang_code, voice_id), voice_id)
         self.voice_combo.blockSignals(False)
 
+    def _validate_selected_voice_weights(self, path: Path) -> tuple[bool, str]:
+        ok, message = _validate_piper_weights(path)
+        if not ok:
+            return False, message
+        voice = self.current_voice()
+        if voice and not (path / f"{voice}.onnx").is_file():
+            return False, f"Weights for {voice} not downloaded"
+        return True, f"Ready ({voice})" if voice else message
+
     def _on_language_changed(self, _index: int) -> None:
         self._populate_voices_for_language(self.current_language())
+        self.weights_widget.revalidate()
+        self.config_changed.emit()
+
+    def _on_voice_changed(self, _index: int) -> None:
+        self.weights_widget.revalidate()
         self.config_changed.emit()
 
     def get_config(self) -> dict[str, Any]:

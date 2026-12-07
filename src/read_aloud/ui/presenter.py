@@ -340,6 +340,12 @@ class AppPresenter(QObject):
             job.error_message = None
             self.job_updated.emit(job)
 
+    def models_dir(self) -> Path | None:
+        if self._model_downloader is None:
+            return None
+        path = getattr(self._model_downloader, "models_dir", None)
+        return Path(path) if path is not None else None
+
     def start_weights_download(self, engine_id: str, config: dict[str, Any]) -> None:
         if self._model_downloader is None:
             self.download_failed.emit(engine_id, "Model downloader service is not configured.")
@@ -355,6 +361,12 @@ class AppPresenter(QObject):
     def cancel_weights_download(self, engine_id: str) -> None:
         if self._model_downloader is not None:
             self._model_downloader.cancel_download(engine_id)
+
+    def delete_weights(self, engine_id: str, config: dict[str, Any]) -> bool:
+        if self._model_downloader is None:
+            return False
+        self._model_downloader.delete_weights(engine_id, dict(config))
+        return True
 
     def _find_job(self, job_id: str) -> Job | None:
         return next((j for j in self._jobs if j.id == job_id), None)

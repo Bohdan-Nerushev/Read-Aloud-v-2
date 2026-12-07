@@ -132,10 +132,14 @@ def _safe_target_path(target_dir: Path, filename: str) -> Path:
 
 
 def _extract_sha256_header(headers: Any) -> str | None:
-    """Extract 64-char SHA-256 digest from HuggingFace X-Linked-Etag or ETag headers."""
+    """Extract 64-char SHA-256 digest from HuggingFace X-Linked-Etag header.
+
+    Note: CDN ETag headers after redirect (e.g. XetHub CAS hashes) are NOT file SHA-256
+    digests and must not be treated as SHA-256 checksums.
+    """
     if headers is None:
         return None
-    for header_name in ("X-Linked-Etag", "x-linked-etag", "ETag", "etag"):
+    for header_name in ("X-Linked-Etag", "x-linked-etag"):
         raw = headers.get(header_name)
         if not raw:
             continue
@@ -148,7 +152,7 @@ def _extract_sha256_header(headers: Any) -> str | None:
 
 
 class _TrustedHttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Redirect handler that re-validates every redirect target against the host allowlist."""
+    """Redirect handler that validates redirect targets and captures X-Linked-Etag SHA-256."""
 
     def __init__(
         self,
@@ -159,6 +163,13 @@ class _TrustedHttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
         super().__init__()
         self._allowed_exact_hosts = allowed_exact_hosts
         self._allowed_suffixes = allowed_suffixes
+        self._tls = threading.local()
+
+    def reset_linked_sha256(self) -> None:
+        self._tls.linked_sha256 = None
+
+    def get_linked_sha256(self) -> str | None:
+        return getattr(self._tls, "linked_sha256", None)
 
     def redirect_request(
         self,
@@ -175,6 +186,9 @@ class _TrustedHttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
             allowed_exact_hosts=self._allowed_exact_hosts,
             allowed_suffixes=self._allowed_suffixes,
         )
+        linked_sha = _extract_sha256_header(headers)
+        if linked_sha is not None:
+            self._tls.linked_sha256 = linked_sha
         return super().redirect_request(req, fp, code, msg, headers, resolved)
 
 
@@ -194,20 +208,37 @@ class TrustedModelDownloader:
         self._timeout_sec = timeout_sec
         self._allowed_exact_hosts = allowed_exact_hosts
         self._allowed_suffixes = allowed_suffixes
+        self._redirect_handler: _TrustedHttpsRedirectHandler | None = None
         self._opener = opener or self._build_secure_opener()
         self._lock = threading.Lock()
         self._cancel_events: dict[str, threading.Event] = {}
         self._threads: dict[str, threading.Thread] = {}
 
+    @property
+    def models_dir(self) -> Path:
+        return self._models_dir
+
     def _build_secure_opener(self) -> urllib.request.OpenerDirector:
         ssl_context = ssl.create_default_context()
+        self._redirect_handler = _TrustedHttpsRedirectHandler(
+            allowed_exact_hosts=self._allowed_exact_hosts,
+            allowed_suffixes=self._allowed_suffixes,
+        )
         return urllib.request.build_opener(
             urllib.request.HTTPSHandler(context=ssl_context),
-            _TrustedHttpsRedirectHandler(
-                allowed_exact_hosts=self._allowed_exact_hosts,
-                allowed_suffixes=self._allowed_suffixes,
-            ),
+            self._redirect_handler,
         )
+
+    def delete_weights(self, engine_id: str, options: dict[str, Any]) -> None:
+        """Delete downloaded weight files for the given engine/voice strictly within models_dir."""
+        self.cancel_download(engine_id)
+        target_dir, files = self._resolve_plan(engine_id, options)
+        if not target_dir.exists() or not target_dir.is_dir():
+            return
+        for spec in files:
+            dest = _safe_target_path(target_dir, spec.filename)
+            dest.unlink(missing_ok=True)
+            dest.with_name(f"{dest.name}.tmp").unlink(missing_ok=True)
 
     def is_downloading(self, engine_id: str) -> bool:
         with self._lock:
@@ -345,6 +376,8 @@ class TrustedModelDownloader:
         hasher = hashlib.sha256()
 
         try:
+            if self._redirect_handler is not None:
+                self._redirect_handler.reset_linked_sha256()
             with self._opener.open(req, timeout=self._timeout_sec) as response:
                 final_url = getattr(response, "geturl", lambda: spec.url)()
                 validate_trusted_url(
@@ -352,8 +385,14 @@ class TrustedModelDownloader:
                     allowed_exact_hosts=self._allowed_exact_hosts,
                     allowed_suffixes=self._allowed_suffixes,
                 )
-                expected_sha = spec.expected_sha256 or _extract_sha256_header(
-                    getattr(response, "headers", None)
+                expected_sha = (
+                    spec.expected_sha256
+                    or _extract_sha256_header(getattr(response, "headers", None))
+                    or (
+                        self._redirect_handler.get_linked_sha256()
+                        if self._redirect_handler is not None
+                        else None
+                    )
                 )
                 content_length_raw = (
                     response.headers.get("Content-Length")
