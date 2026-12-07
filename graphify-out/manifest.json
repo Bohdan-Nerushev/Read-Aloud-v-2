@@ -12,8 +12,8 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796659962.0527909,
-    "seen": 1796660065.7163317,
+    "mtime": 1796660549.408788,
+    "seen": 1796660758.4844549,
     "ast_hash": "566ee8fe0d6c5b4ad7bbc641cb89e370",
     "semantic_hash": ""
   },
@@ -294,9 +294,9 @@
     "semantic_hash": ""
   },
   "scripts/install.sh": {
-    "mtime": 1796659940.462833,
-    "seen": 1796660065.7162497,
-    "ast_hash": "0fbc5de0d176833098d80b3d6396059c",
+    "mtime": 1796660747.9588466,
+    "seen": 1796660758.4843724,
+    "ast_hash": "860c941db7d125a7d738a57608d582be",
     "semantic_hash": ""
   },
   "scripts/uninstall.sh": {
@@ -306,8 +306,8 @@
     "semantic_hash": ""
   },
   "scripts/update.sh": {
-    "mtime": 1796659940.4708328,
-    "seen": 1796660065.716252,
+    "mtime": 1796660549.5352955,
+    "seen": 1796660758.4843745,
     "ast_hash": "18ebeb450be179e229d4202b4c26186e",
     "semantic_hash": ""
   },
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_lifecycle_scripts.py": {
-    "mtime": 1796660056.7185967,
-    "seen": 1796660065.7163236,
-    "ast_hash": "85f6717eb571fb69bedfbf393abb0673",
+    "mtime": 1796660747.9728467,
+    "seen": 1796660758.4844449,
+    "ast_hash": "d6a13116c78b306bc6f43be64021436b",
     "semantic_hash": ""
   },
   "tests/unit/test_orchestrator.py": {
@@ -660,15 +660,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/assets/read-aloud-v2.png": {
-    "mtime": 1796659018.3897767,
-    "seen": 1796659062.6630578,
-    "ast_hash": "0863d73bd1d82eb501b91302ce86fc19",
-    "semantic_hash": ""
-  },
-  "src/read_aloud/ui/styles/icons/app_icon.svg": {
-    "mtime": 1796659940.4538329,
-    "seen": 1796660065.7163408,
-    "ast_hash": "489346c6c0c4276a4ae088e3c3e25f94",
+    "mtime": 1796660747.9458468,
+    "seen": 1796660758.4844613,
+    "ast_hash": "3e8fb87ff604ae59665d28fca2b9de4d",
     "semantic_hash": ""
   }
 }

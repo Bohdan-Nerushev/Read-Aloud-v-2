@@ -80,7 +80,7 @@ BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 LAUNCHER_PATH="${BIN_DIR}/${APP_NAME}"
 APPS_DIR="${XDG_DATA_HOME}/applications"
 DESKTOP_PATH="${APPS_DIR}/${APP_NAME}.desktop"
-ICON_PATH="${CURRENT_LINK}/src/read_aloud/ui/styles/icons/app_icon.svg"
+ICON_PATH="${CURRENT_LINK}/src/read_aloud/ui/assets/read-aloud-v2.png"
 
 normalize_tag() {
   local raw="${1#v}"

@@ -29,6 +29,16 @@ Running local ML engines in isolated subprocess virtualenvs also guarantees clea
 
 ## Installation (User-Local Ubuntu XDG)
 
+Quick install without cloning the repository:
+
+```bash
+wget -O install.sh https://raw.githubusercontent.com/Bohdan-Nerushev/Read-Aloud-v-2/master/scripts/install.sh
+
+bash install.sh
+```
+
+Or from a cloned repository:
+
 ```bash
 ./scripts/install.sh
 ```

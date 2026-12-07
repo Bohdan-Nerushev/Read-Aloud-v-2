@@ -145,7 +145,7 @@ def test_install_sandboxed_skip_venvs(tmp_path: Path) -> None:
     assert desktop.is_file()
     desktop_text = desktop.read_text(encoding="utf-8")
     assert f"Exec={launcher}" in desktop_text
-    assert f"Icon={current_link}/src/read_aloud/ui/styles/icons/app_icon.svg" in desktop_text
+    assert f"Icon={current_link}/src/read_aloud/ui/assets/read-aloud-v2.png" in desktop_text
 
     for expected_dir in (
         home / ".config" / "read-aloud-v2",
