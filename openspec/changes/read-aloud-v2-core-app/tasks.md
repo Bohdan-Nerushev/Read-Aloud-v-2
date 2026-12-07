@@ -37,7 +37,7 @@
 
 - [ ] 6.1 Implement `scripts/install.sh` (verifies `ffmpeg`, `libespeak-ng1`, Qt XCB libs, Python 3.15/3.14/3.12; installs release to `~/.local/opt/read-aloud-v2/releases/vX.Y.Z` + `current` symlink; provisions isolated Piper Py 3.14 and Chatterbox Py 3.12 worker venvs; installs `~/.local/bin/read-aloud-v2` and `.desktop` launcher) and verify with `bash -n` and a dry-run/sandboxed execution check.
 - [ ] 6.2 Implement `scripts/update.sh` (lock check, `state.db` backup, smoke-test, atomic `current` symlink swap, automatic rollback on failure) and `scripts/uninstall.sh` (`--keep-data` default, confirmed `--purge`, strictly preserving `final/`), and verify with `bash -n` and rollback/preservation shell tests.
-- [ ] 6.3 Update `README.md` with Ubuntu installation, update, uninstallation, hybrid model weights setup, and the documented Python 3.15.2 / 3.14 / 3.12 runtime split rationale (PyPI 2026-12-07 verification), and verify all documented commands match implemented scripts.
+- [ ] 6.3 Update `README.md` and `AGENT.md` with Ubuntu installation, update, uninstallation, hybrid model weights setup, and the documented Python 3.15.2 / 3.14 / 3.12 runtime split rationale (PyPI 2026-12-07 verification), and verify all documented commands match implemented scripts.
 
 ## 7. End-to-End, RAM/VRAM Release & Headless UI Integration Verification
 
