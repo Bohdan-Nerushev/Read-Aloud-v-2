@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e2ae711d`
+- Built from commit: `38df71dd`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -85,7 +85,7 @@
 7. `JobOrchestrator` - 37 edges
 8. `RuntimeMetrics` - 35 edges
 9. `SqliteJobRepository` - 33 edges
-10. `EngineSnapshot` - 33 edges
+10. `FatalError` - 33 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Risks / Trade-offs` --references--> `RecoveryService`  [INFERRED]
@@ -277,15 +277,15 @@ Nodes (4): _assert_no_chunk_override(), test_chatterbox_panel_23_languages_no_uk
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Chunk` connect `JobRepositoryPort` to `_RecordingPlugin`, `TextChunker`, `Chunk`, `ImportTxtUseCase`, `main.py`, `models.py`, `FatalError`, `TtsPipeline`, `ChatterboxPipeline`, `test_tts_adapter_contract.py`, `_FourthMockPipeline`, `edge/pipeline.py`, `_FakeRepo`?**
-  _High betweenness centrality (0.072) - this node is a cross-community bridge._
+  _High betweenness centrality (0.097) - this node is a cross-community bridge._
 - **Are the 14 inferred relationships involving `Job` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Job` has 14 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `Hexagonal Architecture Overview` connect `JobRepositoryPort` to `AppPresenter`, `Job`, `Read-Aloud v2`, `EngineSettingsRegistry`, `TtsEnginePlugin`, `TextChunker`, `RuntimeMetrics`, `Chunk`, `SubprocessWorkerHost`, `JobOrchestrator`, `models.py`, `pytest`, `EngineRegistry`, `TtsPipeline`, `subprocess`, `SingleGpuSlotLock`?**
-  _High betweenness centrality (0.057) - this node is a cross-community bridge._
+- **Why does `MainWindow` connect `MainWindow` to `OomBanner`, `AppPresenter`, `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager`, `RuntimeMetrics`, `test_main_window_layout_geometry_no_clipping_and_visual_regression`, `downloader.py`, `main.py`, `build_container`, `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager`, `main_window.py`?**
+  _High betweenness centrality (0.073) - this node is a cross-community bridge._
 - **Are the 24 inferred relationships involving `Chunk` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Chunk` has 24 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
