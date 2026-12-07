@@ -16,5 +16,65 @@
     "seen": 1796635883.7786386,
     "ast_hash": "177be57b34cb67cf5209372b30dae707",
     "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/.openspec.yaml": {
+    "mtime": 1796644497.5892787,
+    "seen": 1796644913.4217534,
+    "ast_hash": "1f8eb7163a79ec669eda0c8d386fa18e",
+    "semantic_hash": ""
+  },
+  "RoeFile.md": {
+    "mtime": 1796637446.355614,
+    "seen": 1796644913.421768,
+    "ast_hash": "30f9d148d8b3654fc50865e6bd721965",
+    "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/design.md": {
+    "mtime": 1796644728.5065935,
+    "seen": 1796644913.4217694,
+    "ast_hash": "8c3c3b45e0852a679f2edf079a9330a8",
+    "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/proposal.md": {
+    "mtime": 1796644537.3414583,
+    "seen": 1796644913.421771,
+    "ast_hash": "d89d89ee5d8189cedf2a05f01f68ae00",
+    "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/specs/desktop-ui-studio/spec.md": {
+    "mtime": 1796644630.4349597,
+    "seen": 1796644913.4217725,
+    "ast_hash": "f910cd6cbd41b5c4b780cfae7f72cc00",
+    "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/specs/job-queue-persistence/spec.md": {
+    "mtime": 1796644630.4279597,
+    "seen": 1796644913.421774,
+    "ast_hash": "71ef426e2a84f52340b907c00f141f67",
+    "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/specs/linux-packaging-operations/spec.md": {
+    "mtime": 1796644630.4389596,
+    "seen": 1796644913.421775,
+    "ast_hash": "92bb62fff862aab531798c1d7af534a6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/specs/text-import-chunking/spec.md": {
+    "mtime": 1796644592.8247442,
+    "seen": 1796644913.4217763,
+    "ast_hash": "bd1ac2774da4382090ce46fdca785b7f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/specs/tts-engine-pipelines/spec.md": {
+    "mtime": 1796644592.8287444,
+    "seen": 1796644913.4217782,
+    "ast_hash": "10c9e55a07e667f3e186ff7b6034624f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/read-aloud-v2-core-app/tasks.md": {
+    "mtime": 1796644770.9078963,
+    "seen": 1796644913.4217794,
+    "ast_hash": "d3b5f83ede2520f96d57a4913b80a126",
+    "semantic_hash": ""
   }
 }
