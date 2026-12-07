@@ -217,6 +217,20 @@ class SqliteJobRepository:
             except sqlite3.Error as exc:
                 raise StorageError(f"Failed to update progress for job '{job_id}': {exc}") from exc
 
+    def update_job_engine_snapshot(self, job_id: str, snapshot: EngineSnapshot) -> None:
+        """Replace a paused/failed job's bound engine snapshot (e.g. OOM fallback)."""
+        with self._lock:
+            try:
+                with self._conn:
+                    self._conn.execute(
+                        "UPDATE jobs SET engine_snapshot_json = ?, updated_at = ? WHERE id = ?",
+                        (json.dumps(snapshot.to_dict(), ensure_ascii=False), _utc_now_iso(), job_id),
+                    )
+            except sqlite3.Error as exc:
+                raise StorageError(
+                    f"Failed to update engine snapshot for job '{job_id}': {exc}"
+                ) from exc
+
     def update_queue_order(self, ordered_job_ids: Sequence[str]) -> None:
         now = _utc_now_iso()
         with self._lock:

@@ -150,6 +150,41 @@ class JobOrchestrator:
             self._repo.update_job_status(job_id, JobStatus.QUEUED, error_message=None)
             self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.QUEUED})
 
+    def rebind_job_engine(self, job_id: str, snapshot: EngineSnapshot) -> Job:
+        """Rebind a paused or failed job to another engine/device (e.g. OOM fallback) and requeue."""
+        job = self._repo.get_job(job_id)
+        if job is None:
+            raise ValidationError(f"Job '{job_id}' not found.")
+        if job.status not in {JobStatus.PAUSED, JobStatus.FAILED}:
+            raise ValidationError(
+                f"Cannot rebind engine for job '{job_id}' in status {job.status.value}."
+            )
+        updater = getattr(self._repo, "update_job_engine_snapshot", None)
+        if updater is not None:
+            updater(job_id, snapshot)
+        else:
+            job.engine_snapshot = snapshot
+        self._repo.update_job_status(job_id, JobStatus.QUEUED, error_message=None)
+        updated = self._repo.get_job(job_id) or job
+        self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.QUEUED})
+        return updated
+
+    def retry_on_cpu(self, job_id: str) -> Job:
+        """Switch a paused/failed local GPU job to CPU and requeue it."""
+        job = self._repo.get_job(job_id)
+        if job is None:
+            raise ValidationError(f"Job '{job_id}' not found.")
+        cfg = dict(job.engine_snapshot.config)
+        cfg["device"] = "cpu"
+        if "use_cuda" in cfg:
+            cfg["use_cuda"] = False
+        fallback_snapshot = EngineSnapshot(
+            engine_id=job.engine_snapshot.engine_id,
+            display_name=job.engine_snapshot.display_name,
+            config=cfg,
+        )
+        return self.rebind_job_engine(job_id, fallback_snapshot)
+
     def cancel_job(self, job_id: str) -> None:
         with self._lock:
             self._cancel_requested.add(job_id)

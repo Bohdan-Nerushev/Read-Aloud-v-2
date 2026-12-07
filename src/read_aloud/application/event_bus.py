@@ -7,7 +7,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
 
-EventHandler = Callable[[str, dict[str, Any]], None]
+EventHandler = Callable[[str, Any], None]
 
 
 class EventBus:
@@ -46,9 +46,14 @@ class EventBus:
                 if handler in handlers:
                     handlers.remove(handler)
 
-    def publish(self, topic: str, payload: dict[str, Any] | None = None) -> None:
+    def publish(self, topic: str, payload: Any = None) -> None:
         """Publish payload to all subscribers of topic and wildcard subscribers."""
-        event_payload = dict(payload) if payload is not None else {}
+        if payload is None:
+            event_payload: Any = {}
+        elif isinstance(payload, dict):
+            event_payload = dict(payload)
+        else:
+            event_payload = payload
         with self._lock:
             targets = list(self._subscribers.get(topic, ())) + list(self._wildcard_subscribers)
         for handler in targets:

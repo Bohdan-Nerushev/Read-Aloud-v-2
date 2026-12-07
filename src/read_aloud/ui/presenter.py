@@ -33,6 +33,7 @@ class AppPresenter(QObject):
         event_bus: Any | None = None,
         orchestrator: Any | None = None,
         queue_service: Any | None = None,
+        import_use_case: Any | None = None,
         enqueue_use_case: Any | None = None,
         control_use_case: Any | None = None,
         reorder_use_case: Any | None = None,
@@ -42,6 +43,7 @@ class AppPresenter(QObject):
         self._event_bus = event_bus
         self._orchestrator = orchestrator
         self._queue_service = queue_service
+        self._import_use_case = import_use_case
         self._enqueue_use_case = enqueue_use_case
         self._control_use_case = control_use_case
         self._reorder_use_case = reorder_use_case
@@ -68,40 +70,69 @@ class AppPresenter(QObject):
             "job_updated": self._on_bus_job_updated,
             "metrics_updated": self._on_bus_metrics_updated,
             "oom_error": self._on_bus_oom,
+            "oom_detected": self._on_bus_oom,
             "crash_recovered": self._on_bus_crash_recovered,
+            "recovery.completed": self._on_bus_crash_recovered,
             "error": self._on_bus_error,
+            "job_failed": self._on_bus_error,
+            "job_status_changed": self._on_bus_refresh,
+            "job.status_changed": self._on_bus_refresh,
+            "job_progress": self._on_bus_refresh,
+            "job_completed": self._on_bus_refresh,
+            "job.enqueued": self._on_bus_refresh,
+            "job.removed": self._on_bus_refresh,
+            "queue.reordered": self._on_bus_refresh,
         }
         for topic, handler in event_map.items():
             try:
                 subscribe(topic, handler)
             except TypeError:
-                # Fallback if event bus uses a different signature.
                 break
 
-    def _on_bus_jobs_updated(self, payload: Any) -> None:
+    def _on_bus_refresh(self, *_args: Any) -> None:
+        self.refresh_jobs()
+
+    def _on_bus_jobs_updated(self, *args: Any) -> None:
+        payload = args[-1] if args else None
         if isinstance(payload, Sequence):
             self.emit_jobs_updated(list(payload))
 
-    def _on_bus_job_updated(self, payload: Any) -> None:
+    def _on_bus_job_updated(self, *args: Any) -> None:
+        payload = args[-1] if args else None
         if isinstance(payload, Job):
             self.emit_job_updated(payload)
 
-    def _on_bus_metrics_updated(self, payload: Any) -> None:
+    def _on_bus_metrics_updated(self, *args: Any) -> None:
+        payload = args[-1] if args else None
         if isinstance(payload, RuntimeMetrics):
             self.emit_metrics(payload)
 
-    def _on_bus_oom(self, payload: Any) -> None:
+    def _on_bus_oom(self, *args: Any) -> None:
+        payload = args[-1] if args else None
         if isinstance(payload, dict):
-            self.emit_oom(str(payload.get("job_id", "")), str(payload.get("message", "")))
+            msg = str(payload.get("message") or payload.get("error") or "")
+            self.emit_oom(str(payload.get("job_id", "")), msg)
         else:
             self.emit_oom("", str(payload))
 
-    def _on_bus_crash_recovered(self, payload: Any) -> None:
-        count = int(payload) if isinstance(payload, int) else len(payload or [])
-        self.emit_crash_recovered(count)
+    def _on_bus_crash_recovered(self, *args: Any) -> None:
+        payload = args[-1] if args else None
+        if isinstance(payload, dict):
+            count = len(payload.get("recovered_job_ids", ()))
+        elif isinstance(payload, int):
+            count = payload
+        else:
+            count = len(payload or [])
+        if count > 0:
+            self.emit_crash_recovered(count)
 
-    def _on_bus_error(self, payload: Any) -> None:
-        self.emit_error(str(payload))
+    def _on_bus_error(self, *args: Any) -> None:
+        payload = args[-1] if args else None
+        if isinstance(payload, dict):
+            self.emit_error(str(payload.get("error") or payload.get("message") or payload))
+        else:
+            self.emit_error(str(payload))
+        self.refresh_jobs()
 
     # --- Thread-safe emitters ---
 
@@ -154,12 +185,19 @@ class AppPresenter(QObject):
             output_name=output_name,
         )
         if self._enqueue_use_case is not None:
+            chunks = None
+            if self._import_use_case is not None:
+                imported = self._import_use_case.execute(source_path)
+                chunks = imported.chunks
             fn = getattr(self._enqueue_use_case, "execute", self._enqueue_use_case)
-            job = fn(
-                source_path=source_path,
-                engine_snapshot=engine_snapshot,
-                export_config=export_cfg,
-            )
+            kwargs: dict[str, Any] = {
+                "source_path": source_path,
+                "engine_snapshot": engine_snapshot,
+                "export_config": export_cfg,
+            }
+            if chunks is not None:
+                kwargs["chunks"] = chunks
+            job = fn(**kwargs)
             self.refresh_jobs()
             return job
 
@@ -180,30 +218,37 @@ class AppPresenter(QObject):
         return job
 
     def pause_resume_job(self, job_id: str) -> None:
-        if self._control_use_case is not None and hasattr(self._control_use_case, "toggle_pause"):
-            self._control_use_case.toggle_pause(job_id)
-            self.refresh_jobs()
-            return
+        job = self._find_job(job_id)
         if self._orchestrator is not None:
-            job = self._find_job(job_id)
             if job and job.status == JobStatus.PAUSED and hasattr(self._orchestrator, "resume_job"):
                 self._orchestrator.resume_job(job_id)
             elif hasattr(self._orchestrator, "pause_job"):
                 self._orchestrator.pause_job(job_id)
             self.refresh_jobs()
             return
-        job = self._find_job(job_id)
+        if self._control_use_case is not None:
+            if hasattr(self._control_use_case, "toggle_pause"):
+                self._control_use_case.toggle_pause(job_id)
+            elif job and job.status == JobStatus.PAUSED and hasattr(self._control_use_case, "resume_job"):
+                self._control_use_case.resume_job(job_id)
+            elif hasattr(self._control_use_case, "pause_job"):
+                self._control_use_case.pause_job(job_id)
+            self.refresh_jobs()
+            return
         if job is not None:
             job.status = JobStatus.QUEUED if job.status == JobStatus.PAUSED else JobStatus.PAUSED
             self.job_updated.emit(job)
 
     def cancel_job(self, job_id: str) -> None:
-        if self._control_use_case is not None and hasattr(self._control_use_case, "cancel"):
-            self._control_use_case.cancel(job_id)
-            self.refresh_jobs()
-            return
         if self._orchestrator is not None and hasattr(self._orchestrator, "cancel_job"):
             self._orchestrator.cancel_job(job_id)
+            self.refresh_jobs()
+            return
+        if self._control_use_case is not None:
+            if hasattr(self._control_use_case, "cancel_job"):
+                self._control_use_case.cancel_job(job_id, confirmed=True)
+            elif hasattr(self._control_use_case, "cancel"):
+                self._control_use_case.cancel(job_id)
             self.refresh_jobs()
             return
         self._jobs = [j for j in self._jobs if j.id != job_id]
@@ -224,10 +269,15 @@ class AppPresenter(QObject):
         self.jobs_updated.emit(list(self._jobs))
 
     def retry_job(self, job_id: str) -> None:
-        if self._control_use_case is not None and hasattr(self._control_use_case, "retry"):
-            self._control_use_case.retry(job_id)
-            self.refresh_jobs()
-            return
+        if self._control_use_case is not None:
+            if hasattr(self._control_use_case, "retry_job"):
+                self._control_use_case.retry_job(job_id)
+                self.refresh_jobs()
+                return
+            if hasattr(self._control_use_case, "retry"):
+                self._control_use_case.retry(job_id)
+                self.refresh_jobs()
+                return
         job = self._find_job(job_id)
         if job is not None:
             job.status = JobStatus.QUEUED
@@ -235,10 +285,15 @@ class AppPresenter(QObject):
             self.job_updated.emit(job)
 
     def remove_job(self, job_id: str) -> None:
-        if self._control_use_case is not None and hasattr(self._control_use_case, "remove"):
-            self._control_use_case.remove(job_id)
-            self.refresh_jobs()
-            return
+        if self._control_use_case is not None:
+            if hasattr(self._control_use_case, "remove_job"):
+                self._control_use_case.remove_job(job_id)
+                self.refresh_jobs()
+                return
+            if hasattr(self._control_use_case, "remove"):
+                self._control_use_case.remove(job_id)
+                self.refresh_jobs()
+                return
         self._jobs = [j for j in self._jobs if j.id != job_id]
         self.jobs_updated.emit(list(self._jobs))
 
