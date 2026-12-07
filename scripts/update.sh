@@ -66,6 +66,8 @@ OPT_DIR="${OPT_DIR:-$HOME/.local/opt/${APP_NAME}}"
 RELEASES_DIR="${OPT_DIR}/releases"
 CURRENT_LINK="${OPT_DIR}/current"
 KEEP_RELEASES="${KEEP_RELEASES:-1}"
+APPS_DIR="${XDG_DATA_HOME}/applications"
+DESKTOP_PATH="${APPS_DIR}/${APP_NAME}.desktop"
 
 normalize_tag() {
   local raw="${1#v}"
@@ -188,6 +190,21 @@ run_smoke_test() {
   fi
 
   PYTHONPATH="${CURRENT_LINK}/src" "$py_bin" -c "import read_aloud, read_aloud.infrastructure.xdg"
+}
+
+refresh_desktop_icon() {
+  local release_dir="$1"
+  [[ -f "$DESKTOP_PATH" ]] || return 0
+  local icon_path="${release_dir}/src/read_aloud/ui/assets/read-aloud-v2.png"
+  local tmp_desktop="${DESKTOP_PATH}.tmp.$$"
+  awk -v icon="Icon=${icon_path}" '
+    /^Icon=/ { print icon; next }
+    { print }
+  ' "$DESKTOP_PATH" >"$tmp_desktop"
+  mv -f "$tmp_desktop" "$DESKTOP_PATH"
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$APPS_DIR" 2>/dev/null || true
+  fi
 }
 
 prune_old_releases() {
@@ -345,6 +362,7 @@ main() {
     rm -f "$db_backup"
   fi
 
+  refresh_desktop_icon "$new_release_dir"
   prune_old_releases
 
   log "Update to ${tag} completed successfully (models, queue state, and final/ preserved)"

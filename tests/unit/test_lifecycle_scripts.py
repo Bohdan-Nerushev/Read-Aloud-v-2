@@ -147,7 +147,7 @@ def test_install_sandboxed_skip_venvs(tmp_path: Path) -> None:
     assert desktop.is_file()
     desktop_text = desktop.read_text(encoding="utf-8")
     assert f"Exec={launcher}" in desktop_text
-    assert f"Icon={current_link}/src/read_aloud/ui/assets/read-aloud-v2.png" in desktop_text
+    assert f"Icon={release_dir}/src/read_aloud/ui/assets/read-aloud-v2.png" in desktop_text
 
     for expected_dir in (
         home / ".config" / "read-aloud-v2",
@@ -206,7 +206,10 @@ def test_update_success_and_preserves_state_models_and_final(tmp_path: Path) -> 
     assert update_res.returncode == 0, f"stderr:\n{update_res.stderr}\nstdout:\n{update_res.stdout}"
 
     opt_dir = home / ".local" / "opt" / "read-aloud-v2"
-    assert (opt_dir / "current").resolve() == (opt_dir / "releases" / "v0.2.0").resolve()
+    new_release = opt_dir / "releases" / "v0.2.0"
+    desktop = home / ".local" / "share" / "applications" / "read-aloud-v2.desktop"
+    assert (opt_dir / "current").resolve() == new_release.resolve()
+    assert f"Icon={new_release}/src/read_aloud/ui/assets/read-aloud-v2.png" in desktop.read_text(encoding="utf-8")
     assert state_db.read_bytes() == b"sqlite-state-v1"
     assert model_file.read_bytes() == b"onnx-weights"
     assert audiobook.read_bytes() == b"mp3-audio-data"
@@ -239,7 +242,9 @@ def test_update_rolls_back_symlink_and_state_db_on_failed_smoke_test(tmp_path: P
     assert update_res.returncode != 0
     assert "rolling back" in update_res.stderr.lower()
 
+    desktop = home / ".local" / "share" / "applications" / "read-aloud-v2.desktop"
     assert (opt_dir / "current").resolve() == original_release
+    assert f"Icon={original_release}/src/read_aloud/ui/assets/read-aloud-v2.png" in desktop.read_text(encoding="utf-8")
     assert state_db.read_bytes() == b"original-db-bytes"
     assert not (opt_dir / "releases" / "v0.2.0").exists()
     assert model_file.read_bytes() == b"model-bytes"

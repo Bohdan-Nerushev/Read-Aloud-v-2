@@ -81,7 +81,6 @@ BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 LAUNCHER_PATH="${BIN_DIR}/${APP_NAME}"
 APPS_DIR="${XDG_DATA_HOME}/applications"
 DESKTOP_PATH="${APPS_DIR}/${APP_NAME}.desktop"
-ICON_PATH="${CURRENT_LINK}/src/read_aloud/ui/assets/read-aloud-v2.png"
 
 normalize_tag() {
   local raw="${1#v}"
@@ -592,6 +591,7 @@ main() {
     TAG="v${VERSION}"
   fi
   RELEASE_DIR="${RELEASES_DIR}/${TAG}"
+  ICON_PATH="${RELEASE_DIR}/src/read_aloud/ui/assets/read-aloud-v2.png"
 
   install_release_files "$RELEASE_DIR" "$TAG"
   provision_venvs "$RELEASE_DIR"
