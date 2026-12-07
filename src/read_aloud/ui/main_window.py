@@ -27,7 +27,7 @@ from read_aloud.domain.configs import ExportFormat
 from read_aloud.domain.models import EngineSnapshot, Job, RuntimeMetrics
 from read_aloud.ui.dialogs.cancel_dialog import CancelJobDialog
 from read_aloud.ui.dialogs.metrics_dialog import LocalModelMetricsDialog
-from read_aloud.ui.engine_panels.base import EngineSettingsPanel
+from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
 from read_aloud.ui.engine_panels.registry import (
     EngineSettingsRegistry,
     create_default_registry,
@@ -194,11 +194,7 @@ class MainWindow(QMainWindow):
         _add_form_row(source_form, "Output dir:", out_dir_widget)
 
         # Export format selector (MP3 default, WAV)
-        self.format_combo = QComboBox()
-        self.format_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.format_combo.setMinimumContentsLength(16)
+        self.format_combo = configure_combo_box(QComboBox(), min_contents_length=16)
         self.format_combo.addItem("MP3", ExportFormat.MP3)
         self.format_combo.addItem("WAV", ExportFormat.WAV)
         _add_form_row(source_form, "Format:", self.format_combo)
@@ -221,11 +217,7 @@ class MainWindow(QMainWindow):
             QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
         )
 
-        self.engine_combo = QComboBox()
-        self.engine_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.engine_combo.setMinimumContentsLength(24)
+        self.engine_combo = configure_combo_box(QComboBox(), min_contents_length=24)
         _add_form_row(engine_form, "Engine:", self.engine_combo)
         content_layout.addLayout(engine_form)
 

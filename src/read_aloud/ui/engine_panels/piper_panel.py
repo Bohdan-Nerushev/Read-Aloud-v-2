@@ -13,7 +13,7 @@ from read_aloud.infrastructure.tts.piper.catalog import (
     format_piper_voice_label,
     language_for_piper_voice,
 )
-from read_aloud.ui.engine_panels.base import EngineSettingsPanel
+from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
 from read_aloud.ui.widgets.hybrid_weights_widget import HybridWeightsWidget
 
 DEFAULT_PIPER_LANGUAGE = "uk"
@@ -45,20 +45,12 @@ class PiperSettingsPanel(EngineSettingsPanel):
 
         form = self._create_form_layout()
 
-        self.language_combo = QComboBox()
-        self.language_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.language_combo.setMinimumContentsLength(14)
+        self.language_combo = configure_combo_box(QComboBox(), min_contents_length=14)
         for lang_code, lang_name in PIPER_LANGUAGE_NAMES.items():
             self.language_combo.addItem(lang_name, lang_code)
         self._add_form_row(form, "Language:", self.language_combo)
 
-        self.voice_combo = QComboBox()
-        self.voice_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.voice_combo.setMinimumContentsLength(18)
+        self.voice_combo = configure_combo_box(QComboBox(), min_contents_length=18)
         self._add_form_row(form, "Voice:", self.voice_combo)
 
         self.workers_spin = QSpinBox()
@@ -85,13 +77,13 @@ class PiperSettingsPanel(EngineSettingsPanel):
         self.noise_spin.setValue(0.667)
         self._add_form_row(form, "Noise scale:", self.noise_spin)
 
-        root.addLayout(form)
-
         self.weights_widget = HybridWeightsWidget(
             validator=_validate_piper_weights,
             dialog_title="Select Piper Voice Weights Directory",
         )
-        root.addWidget(self.weights_widget)
+        self._add_form_row(form, "Model weights:", self.weights_widget)
+
+        root.addLayout(form)
 
         self._select_language(DEFAULT_PIPER_LANGUAGE)
 

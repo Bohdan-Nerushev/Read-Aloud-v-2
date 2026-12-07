@@ -12,7 +12,7 @@ from read_aloud.infrastructure.tts.edge.catalog import (
     format_edge_voice_label,
     language_for_edge_voice,
 )
-from read_aloud.ui.engine_panels.base import EngineSettingsPanel
+from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
 
 DEFAULT_EDGE_LANGUAGE = "uk"
 DEFAULT_EDGE_VOICES: tuple[str, ...] = tuple(
@@ -34,20 +34,12 @@ class EdgeSettingsPanel(EngineSettingsPanel):
 
         form = self._create_form_layout()
 
-        self.language_combo = QComboBox()
-        self.language_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.language_combo.setMinimumContentsLength(14)
+        self.language_combo = configure_combo_box(QComboBox(), min_contents_length=14)
         for lang_code, lang_name in EDGE_LANGUAGE_NAMES.items():
             self.language_combo.addItem(lang_name, lang_code)
         self._add_form_row(form, "Language:", self.language_combo)
 
-        self.voice_combo = QComboBox()
-        self.voice_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.voice_combo.setMinimumContentsLength(18)
+        self.voice_combo = configure_combo_box(QComboBox(), min_contents_length=18)
         self._add_form_row(form, "Voice:", self.voice_combo)
 
         self.concurrency_spin = QSpinBox()

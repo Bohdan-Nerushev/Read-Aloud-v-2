@@ -5,7 +5,28 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFormLayout, QLabel, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QComboBox, QFormLayout, QLabel, QWidget
+
+
+DEFAULT_COMBO_MAX_VISIBLE_ITEMS: int = 10
+
+
+def configure_combo_box(
+    combo: QComboBox,
+    *,
+    min_contents_length: int = 14,
+    max_visible_items: int = DEFAULT_COMBO_MAX_VISIBLE_ITEMS,
+) -> QComboBox:
+    """Apply consistent sizing, max popup length, and scrollbar scrolling to a QComboBox."""
+    combo.setSizeAdjustPolicy(
+        QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+    )
+    combo.setMinimumContentsLength(min_contents_length)
+    combo.setMaxVisibleItems(max_visible_items)
+    view = combo.view()
+    view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    return combo
 
 
 class EngineSettingsPanel(QWidget):

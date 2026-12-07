@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from read_aloud.infrastructure.tts.chatterbox.plugin import CHATTERBOX_UI_LANGUAGE_NAMES
-from read_aloud.ui.engine_panels.base import EngineSettingsPanel
+from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
 from read_aloud.ui.widgets.elided_label import ElidedLabel
 from read_aloud.ui.widgets.hybrid_weights_widget import HybridWeightsWidget
 
@@ -49,11 +49,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
 
         form = self._create_form_layout()
 
-        self.language_combo = QComboBox()
-        self.language_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.language_combo.setMinimumContentsLength(14)
+        self.language_combo = configure_combo_box(QComboBox(), min_contents_length=14)
         for lang_code, lang_name in CHATTERBOX_UI_LANGUAGE_NAMES.items():
             self.language_combo.addItem(f"{lang_name}-({lang_code})", lang_code)
         default_idx = self.language_combo.findData("en")
@@ -61,11 +57,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
             self.language_combo.setCurrentIndex(default_idx)
         self._add_form_row(form, "Language:", self.language_combo)
 
-        self.device_combo = QComboBox()
-        self.device_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.device_combo.setMinimumContentsLength(10)
+        self.device_combo = configure_combo_box(QComboBox(), min_contents_length=10)
         self.device_combo.addItems(["cuda", "cpu"])
         self._add_form_row(form, "Compute device:", self.device_combo)
 
@@ -101,13 +93,13 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         ref_layout.addWidget(self.ref_clear_btn)
         self._add_form_row(form, "Reference audio:", ref_container)
 
-        root.addLayout(form)
-
         self.weights_widget = HybridWeightsWidget(
             validator=_validate_chatterbox_weights,
             dialog_title="Select Chatterbox Weights Directory",
         )
-        root.addWidget(self.weights_widget)
+        self._add_form_row(form, "Model weights:", self.weights_widget)
+
+        root.addLayout(form)
 
         self.oom_hint_label = QLabel(
             "6 GB VRAM safe mode: single GPU worker with automatic CUDA OOM CPU fallback."

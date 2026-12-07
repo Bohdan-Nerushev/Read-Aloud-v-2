@@ -59,6 +59,7 @@ def test_dark_workstation_qss_tokens_fonts_spinbox_and_focus_ring() -> None:
     assert '"DejaVu Sans Mono", "Noto Mono", monospace' in qss
     assert "border: 2px solid #E5A00D;" in qss
     assert "outline: none;" in qss
+    assert "combobox-popup: 0;" in qss
 
     for selector in (
         "QSpinBox::up-button",

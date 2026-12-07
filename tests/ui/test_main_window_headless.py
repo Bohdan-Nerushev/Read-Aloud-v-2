@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image, ImageChops
-from PySide6.QtCore import QRect, QTimer
+from PySide6.QtCore import QRect, Qt, QTimer
 from PySide6.QtWidgets import QComboBox, QPushButton, QWidget
 
 from read_aloud.domain.configs import ExportFormat
@@ -151,12 +151,14 @@ def test_main_window_layout_geometry_no_clipping_and_visual_regression(
     format_items = [window.format_combo.itemText(i) for i in range(window.format_combo.count())]
     assert format_items == ["MP3", "WAV"]
 
-    # All combo boxes must use AdjustToMinimumContentsLengthWithIcon
+    # All combo boxes must use AdjustToMinimumContentsLengthWithIcon, bounded popup, and scrollbar
     for combo in window.findChildren(QComboBox):
         assert (
             combo.sizeAdjustPolicy()
             == QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
+        assert combo.maxVisibleItems() == 10
+        assert combo.view().verticalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
 
     # No unescaped single ampersand in any QPushButton
     for btn in window.findChildren(QPushButton):

@@ -55,17 +55,21 @@ class HybridWeightsWidget(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(6)
 
-        buttons = QHBoxLayout()
-        buttons.setSpacing(6)
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(6)
+        self.path_label = ElidedLabel("No weights directory selected")
+        self.path_label.setProperty("role", "mono")
         self.download_button = QPushButton("Download Weights")
         self.download_button.setProperty("variant", "compact")
         self.cancel_download_button = QPushButton("Cancel")
         self.cancel_download_button.setProperty("variant", "danger")
         self.cancel_download_button.hide()
 
-        buttons.addWidget(self.download_button, 1)
-        buttons.addWidget(self.cancel_download_button)
-        root.addLayout(buttons)
+        top_row.addWidget(self.path_label, 1)
+        top_row.addWidget(self.download_button)
+        top_row.addWidget(self.cancel_download_button)
+        root.addLayout(top_row)
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setObjectName("downloadProgressBar")
@@ -74,10 +78,6 @@ class HybridWeightsWidget(QWidget):
         self.progress_bar.setValue(0)
         self.progress_bar.hide()
         root.addWidget(self.progress_bar)
-
-        self.path_label = ElidedLabel("No weights directory selected")
-        self.path_label.setProperty("role", "mono")
-        root.addWidget(self.path_label)
 
         self.status_label = QLabel("Weights not configured")
         self.status_label.setProperty("role", "secondary")
