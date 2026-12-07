@@ -65,6 +65,7 @@ GITHUB_ARCHIVE_BASE="${GITHUB_ARCHIVE_BASE:-https://github.com/${GITHUB_REPO}/ar
 OPT_DIR="${OPT_DIR:-$HOME/.local/opt/${APP_NAME}}"
 RELEASES_DIR="${OPT_DIR}/releases"
 CURRENT_LINK="${OPT_DIR}/current"
+KEEP_RELEASES="${KEEP_RELEASES:-1}"
 
 normalize_tag() {
   local raw="${1#v}"
@@ -187,6 +188,33 @@ run_smoke_test() {
   fi
 
   PYTHONPATH="${CURRENT_LINK}/src" "$py_bin" -c "import read_aloud, read_aloud.infrastructure.xdg"
+}
+
+prune_old_releases() {
+  local keep="$KEEP_RELEASES"
+  if ! [[ "$keep" =~ ^[0-9]+$ ]] || [[ "$keep" -lt 1 ]]; then
+    keep=1
+  fi
+
+  local active_dir=""
+  if [[ -L "$CURRENT_LINK" ]]; then
+    active_dir="$(readlink -f "$CURRENT_LINK" || true)"
+  fi
+  [[ -n "$active_dir" && -d "$RELEASES_DIR" ]] || return 0
+
+  local max_inactive=$((keep - 1))
+  local seen_inactive=0
+  local entry resolved
+  while IFS= read -r entry; do
+    [[ -n "$entry" && -d "$entry" ]] || continue
+    resolved="$(readlink -f "$entry" || true)"
+    [[ -n "$resolved" && "$resolved" != "$active_dir" ]] || continue
+    seen_inactive=$((seen_inactive + 1))
+    if [[ "$seen_inactive" -gt "$max_inactive" ]]; then
+      log "Pruning old release: ${entry}"
+      rm -rf "$entry"
+    fi
+  done < <(ls -1dt "${RELEASES_DIR}"/v* 2>/dev/null || true)
 }
 
 stage_release_payload() {
@@ -316,6 +344,8 @@ main() {
   if [[ -n "$db_backup" && -f "$db_backup" ]]; then
     rm -f "$db_backup"
   fi
+
+  prune_old_releases
 
   log "Update to ${tag} completed successfully (models, queue state, and final/ preserved)"
 }

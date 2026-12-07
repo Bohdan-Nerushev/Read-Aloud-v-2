@@ -6,8 +6,8 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1796661624.610906,
-    "seen": 1796661659.437004,
+    "mtime": 1796661694.2583752,
+    "seen": 1796662024.5692856,
     "ast_hash": "e9f9bf91302e058f3495a10534744dca",
     "semantic_hash": ""
   },
@@ -294,9 +294,9 @@
     "semantic_hash": ""
   },
   "scripts/install.sh": {
-    "mtime": 1796660790.097792,
-    "seen": 1796661419.786199,
-    "ast_hash": "860c941db7d125a7d738a57608d582be",
+    "mtime": 1796661950.8973818,
+    "seen": 1796662024.569287,
+    "ast_hash": "5dc322b8d461e17c8b3a1625f1db8052",
     "semantic_hash": ""
   },
   "scripts/uninstall.sh": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "scripts/update.sh": {
-    "mtime": 1796660549.5352955,
-    "seen": 1796660758.4843745,
-    "ast_hash": "18ebeb450be179e229d4202b4c26186e",
+    "mtime": 1796661950.9063818,
+    "seen": 1796662024.5692887,
+    "ast_hash": "6ee64b3d3104947ebac43063f3c50f9e",
     "semantic_hash": ""
   },
   "src/read_aloud/application/event_bus.py": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_lifecycle_scripts.py": {
-    "mtime": 1796661644.1378803,
-    "seen": 1796661659.4371219,
-    "ast_hash": "157092a6c543516f627ad2abfbc46452",
+    "mtime": 1796662013.8952618,
+    "seen": 1796662024.5693486,
+    "ast_hash": "154bc4912a90d4d6007a88b010342081",
     "semantic_hash": ""
   },
   "tests/unit/test_orchestrator.py": {

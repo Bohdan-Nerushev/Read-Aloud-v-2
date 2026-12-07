@@ -76,6 +76,7 @@ RELEASE_METADATA_CACHE=""
 OPT_DIR="${OPT_DIR:-$HOME/.local/opt/${APP_NAME}}"
 RELEASES_DIR="${OPT_DIR}/releases"
 CURRENT_LINK="${OPT_DIR}/current"
+KEEP_RELEASES="${KEEP_RELEASES:-1}"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 LAUNCHER_PATH="${BIN_DIR}/${APP_NAME}"
 APPS_DIR="${XDG_DATA_HOME}/applications"
@@ -549,6 +550,37 @@ run_smoke_check() {
   PYTHONPATH="${CURRENT_LINK}/src" "$py_bin" -c "import read_aloud, read_aloud.infrastructure.xdg"
 }
 
+prune_old_releases() {
+  local keep="$KEEP_RELEASES"
+  if ! [[ "$keep" =~ ^[0-9]+$ ]] || [[ "$keep" -lt 1 ]]; then
+    keep=1
+  fi
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf '[dry-run] prune old releases in %s (keep=%s)\n' "$RELEASES_DIR" "$keep"
+    return
+  fi
+
+  local active_dir=""
+  if [[ -L "$CURRENT_LINK" ]]; then
+    active_dir="$(readlink -f "$CURRENT_LINK" || true)"
+  fi
+  [[ -n "$active_dir" && -d "$RELEASES_DIR" ]] || return 0
+
+  local max_inactive=$((keep - 1))
+  local seen_inactive=0
+  local entry resolved
+  while IFS= read -r entry; do
+    [[ -n "$entry" && -d "$entry" ]] || continue
+    resolved="$(readlink -f "$entry" || true)"
+    [[ -n "$resolved" && "$resolved" != "$active_dir" ]] || continue
+    seen_inactive=$((seen_inactive + 1))
+    if [[ "$seen_inactive" -gt "$max_inactive" ]]; then
+      log "Pruning old release: ${entry}"
+      rm -rf "$entry"
+    fi
+  done < <(ls -1dt "${RELEASES_DIR}"/v* 2>/dev/null || true)
+}
+
 main() {
   check_dependencies
 
@@ -566,6 +598,7 @@ main() {
   swap_current_symlink "$RELEASE_DIR"
   install_launcher_and_desktop
   run_smoke_check
+  prune_old_releases
 
   log "Successfully installed ${APP_NAME} ${TAG} (source=${SOURCE_MODE})"
 }

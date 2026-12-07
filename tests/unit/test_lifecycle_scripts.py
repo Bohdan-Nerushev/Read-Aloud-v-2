@@ -285,160 +285,6 @@ def test_uninstall_keep_data_and_purge_preserve_final_outputs(tmp_path: Path) ->
     assert cwd_final_book.read_bytes() == b"cwd-audiobook"
     assert home_final_book.read_bytes() == b"home-audiobook"
 
-
-def _create_fake_python_tarball(tmp_path: Path, minor: str) -> Path:
-    """Build a minimal python-build-standalone-style tar.gz archive for offline tests."""
-    arch = platform.machine()
-    triple = "aarch64-unknown-linux-gnu" if arch in ("aarch64", "arm64") else "x86_64-unknown-linux-gnu"
-    stage = tmp_path / f"stage_{minor}"
-    bin_dir = stage / "python" / "bin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    py_script = bin_dir / f"python{minor}"
-    py_script.write_text(
-        f"#!/usr/bin/env bash\n"
-        f'if [[ "${{1:-}}" == "-c" && "${{2:-}}" == *"sys.version_info"* ]]; then\n'
-        f'  printf "%s\\n" "{minor}"\n'
-        f"  exit 0\n"
-        f"fi\n"
-        f'exec "{sys.executable}" "$@"\n',
-        encoding="utf-8",
-    )
-    py_script.chmod(0o755)
-
-    archive_name = f"cpython-{minor}.99+20261201-{triple}-install_only_stripped.tar.gz"
-    archive_path = tmp_path / archive_name
-    with tarfile.open(archive_path, "w:gz") as tf:
-        tf.add(stage / "python", arcname="python")
-    return archive_path
-
-
-def test_install_dry_run_missing_python_reports_local_download_without_changes(
-    tmp_path: Path,
-) -> None:
-    env = _sandbox_env(tmp_path)
-    env.pop("PYTHON315", None)
-    env.pop("PYTHON314", None)
-    env.pop("PYTHON312", None)
-    env["PYTHON_SEARCH_SYSTEM"] = "0"
-    home = Path(env["HOME"])
-
-    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--dry-run", "--skip-venvs"], env)
-    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
-    for minor in ("3.15", "3.14", "3.12"):
-        assert f"[dry-run] download standalone Python {minor}" in result.stderr
-    assert not (home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python").exists()
-    assert not (home / ".local" / "bin").exists()
-
-
-def test_install_downloads_missing_python_locally_without_touching_system_bin(
-    tmp_path: Path,
-) -> None:
-    env = _sandbox_env(tmp_path)
-    home = Path(env["HOME"])
-
-    tar_314 = _create_fake_python_tarball(tmp_path, "3.14")
-    tar_312 = _create_fake_python_tarball(tmp_path, "3.12")
-    release_json = tmp_path / "release.json"
-    release_json.write_text(
-        json.dumps(
-            {
-                "assets": [
-                    {"browser_download_url": tar_314.as_uri()},
-                    {"browser_download_url": tar_312.as_uri()},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    env["PYTHON_SEARCH_SYSTEM"] = "0"
-    env.pop("PYTHON314", None)
-    env.pop("PYTHON312", None)
-    env["PYTHON_STANDALONE_API_URL"] = release_json.as_uri()
-
-    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
-    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
-
-    py314_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.14" / "bin" / "python3.14"
-    py312_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.12" / "bin" / "python3.12"
-    assert py314_local.is_file() and os.access(py314_local, os.X_OK)
-    assert py312_local.is_file() and os.access(py312_local, os.X_OK)
-
-    # Ensure ~/.local/bin contains ONLY the app launcher and never shadows python/python3.
-    bin_entries = sorted(p.name for p in (home / ".local" / "bin").iterdir())
-    assert bin_entries == ["read-aloud-v2"]
-
-    # Second run must reuse the app-local Pythons without touching the API URL.
-    env["PYTHON_STANDALONE_API_URL"] = "file:///nonexistent/should-not-be-fetched.json"
-    rerun = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
-    assert rerun.returncode == 0, f"stderr:\n{rerun.stderr}\nstdout:\n{rerun.stdout}"
-
-
-def _create_fake_github_release_tarball(archive_dir: Path, tag: str) -> Path:
-    """Create a GitHub-style tag tarball (<repo>-<ver>/...) from the current repo files."""
-    archive_dir.mkdir(parents=True, exist_ok=True)
-    archive_path = archive_dir / f"{tag}.tar.gz"
-    prefix = f"Read-Aloud-v-2-{tag.lstrip('v')}"
-    with tarfile.open(archive_path, "w:gz") as tf:
-        for item in ("src", "pyproject.toml", "poetry.lock", "poetry.toml", "scripts", "README.md"):
-            full = REPO_ROOT / item
-            if full.exists():
-                tf.add(full, arcname=f"{prefix}/{item}")
-    return archive_path
-
-
-def test_install_and_update_from_github_tags_and_already_up_to_date(tmp_path: Path) -> None:
-    env = _sandbox_env(tmp_path)
-    home = Path(env["HOME"])
-    gh_archives = tmp_path / "gh_tags"
-    _create_fake_github_release_tarball(gh_archives, "v0.1.0")
-    _create_fake_github_release_tarball(gh_archives, "v0.2.0")
-
-    tags_json = tmp_path / "tags.json"
-    tags_json.write_text(json.dumps([{"name": "v0.1.0"}, {"name": "v0.2.0"}]), encoding="utf-8")
-
-    env["GITHUB_API_URL"] = tags_json.as_uri()
-    env["GITHUB_ARCHIVE_BASE"] = gh_archives.as_uri()
-
-    # 1. Install pinned v0.1.0 directly from GitHub archive.
-    inst = _run_script(SCRIPTS_DIR / "install.sh", ["--version", "0.1.0", "--skip-venvs"], env)
-    assert inst.returncode == 0, f"stderr:\n{inst.stderr}\nstdout:\n{inst.stdout}"
-    opt_dir = home / ".local" / "opt" / "read-aloud-v2"
-    assert (opt_dir / "current").resolve() == (opt_dir / "releases" / "v0.1.0").resolve()
-
-    # 2. Update without --version picks latest GitHub tag (v0.2.0).
-    upd = _run_script(SCRIPTS_DIR / "update.sh", ["--skip-venvs"], env)
-    assert upd.returncode == 0, f"stderr:\n{upd.stderr}\nstdout:\n{upd.stdout}"
-    assert (opt_dir / "current").resolve() == (opt_dir / "releases" / "v0.2.0").resolve()
-
-    # 3. Second update skips with "Already up to date (v0.2.0)".
-    upd2 = _run_script(SCRIPTS_DIR / "update.sh", ["--skip-venvs"], env)
-    assert upd2.returncode == 0, f"stderr:\n{upd2.stderr}\nstdout:\n{upd2.stdout}"
-    assert "already up to date (v0.2.0)" in upd2.stdout.lower()
-
-
-def test_install_rejects_python_missing_ssl_and_downloads_standalone(tmp_path: Path) -> None:
-    env = _sandbox_env(tmp_path)
-    home = Path(env["HOME"])
-
-    broken_py314 = _make_mock_python(tmp_path / "broken", "3.14", fail_ssl=True)
-    tar_314 = _create_fake_python_tarball(tmp_path, "3.14")
-    release_json = tmp_path / "release.json"
-    release_json.write_text(
-        json.dumps({"assets": [{"browser_download_url": tar_314.as_uri()}]}),
-        encoding="utf-8",
-    )
-
-    env["PYTHON314"] = str(broken_py314)
-    env["PYTHON_SEARCH_SYSTEM"] = "0"
-    env["PYTHON_STANDALONE_API_URL"] = release_json.as_uri()
-
-    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
-    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
-
-    py314_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.14" / "bin" / "python3.14"
-    assert py314_local.is_file() and os.access(py314_local, os.X_OK)
-
     # 2. Re-install, then verify --purge without 'yes' aborts without deleting anything.
     reinstall_res = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
     assert reinstall_res.returncode == 0, reinstall_res.stderr
@@ -625,3 +471,25 @@ def test_install_rejects_python_missing_ssl_and_downloads_standalone(tmp_path: P
 
     py314_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.14" / "bin" / "python3.14"
     assert py314_local.is_file() and os.access(py314_local, os.X_OK)
+
+
+def test_update_prunes_old_releases_by_default_and_respects_keep_releases(
+    tmp_path: Path,
+) -> None:
+    env = _sandbox_env(tmp_path)
+    home = Path(env["HOME"])
+    releases_dir = home / ".local" / "opt" / "read-aloud-v2" / "releases"
+
+    # 1. Default KEEP_RELEASES=1 prunes v0.1.0 after updating to v0.2.0.
+    assert _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--version", "0.1.0", "--skip-venvs"], env).returncode == 0
+    assert _run_script(SCRIPTS_DIR / "update.sh", ["--local", "--version", "0.2.0", "--skip-venvs"], env).returncode == 0
+    assert sorted(p.name for p in releases_dir.iterdir()) == ["v0.2.0"]
+
+    # 2. KEEP_RELEASES=2 retains active + 1 previous release and prunes older ones.
+    keep2_env = env.copy()
+    keep2_env["KEEP_RELEASES"] = "2"
+    assert _run_script(SCRIPTS_DIR / "update.sh", ["--local", "--version", "0.3.0", "--skip-venvs"], keep2_env).returncode == 0
+    assert sorted(p.name for p in releases_dir.iterdir()) == ["v0.2.0", "v0.3.0"]
+
+    assert _run_script(SCRIPTS_DIR / "update.sh", ["--local", "--version", "0.4.0", "--skip-venvs"], keep2_env).returncode == 0
+    assert sorted(p.name for p in releases_dir.iterdir()) == ["v0.3.0", "v0.4.0"]
