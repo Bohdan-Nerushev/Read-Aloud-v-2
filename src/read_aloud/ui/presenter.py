@@ -26,6 +26,9 @@ class AppPresenter(QObject):
     crash_recovered = Signal(int)  # count
     error_occurred = Signal(str)  # message
     status_message = Signal(str)  # message
+    download_progress = Signal(str, int, str)  # (engine_id, percent, detail)
+    download_finished = Signal(str, object)  # (engine_id, Path)
+    download_failed = Signal(str, str)  # (engine_id, reason)
 
     def __init__(
         self,
@@ -37,6 +40,7 @@ class AppPresenter(QObject):
         enqueue_use_case: Any | None = None,
         control_use_case: Any | None = None,
         reorder_use_case: Any | None = None,
+        model_downloader: Any | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -47,6 +51,7 @@ class AppPresenter(QObject):
         self._enqueue_use_case = enqueue_use_case
         self._control_use_case = control_use_case
         self._reorder_use_case = reorder_use_case
+        self._model_downloader = model_downloader
         self._jobs: list[Job] = []
         self._latest_metrics = RuntimeMetrics()
 
@@ -334,6 +339,22 @@ class AppPresenter(QObject):
             job.status = JobStatus.QUEUED
             job.error_message = None
             self.job_updated.emit(job)
+
+    def start_weights_download(self, engine_id: str, config: dict[str, Any]) -> None:
+        if self._model_downloader is None:
+            self.download_failed.emit(engine_id, "Model downloader service is not configured.")
+            return
+        self._model_downloader.start_download(
+            engine_id,
+            dict(config),
+            on_progress=lambda pct, detail: self.download_progress.emit(engine_id, pct, detail),
+            on_finished=lambda target_dir: self.download_finished.emit(engine_id, target_dir),
+            on_failed=lambda reason: self.download_failed.emit(engine_id, reason),
+        )
+
+    def cancel_weights_download(self, engine_id: str) -> None:
+        if self._model_downloader is not None:
+            self._model_downloader.cancel_download(engine_id)
 
     def _find_job(self, job_id: str) -> Job | None:
         return next((j for j in self._jobs if j.id == job_id), None)

@@ -7,18 +7,20 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 DRY_RUN=0
 SKIP_VENVS=0
+SOURCE_MODE="github"
 VERSION_OVERRIDE=""
 
 usage() {
   cat <<'EOF'
 Usage: scripts/install.sh [OPTIONS]
 
-Install Read-Aloud v2 into user-local Ubuntu XDG directories.
+Install Read-Aloud v2 from GitHub release tags into user-local Ubuntu XDG directories.
 
 Options:
   --dry-run          Verify dependencies and print actions without writing files
   --skip-venvs       Skip provisioning main, Piper (Py 3.14), and Chatterbox (Py 3.12) venvs
-  --version <X.Y.Z>  Override release version (default: read from pyproject.toml)
+  --version <X.Y.Z>  Install a specific release tag (e.g. 0.1.0 or v0.1.0; default: latest GitHub tag)
+  --local            Install from the local repository working tree instead of GitHub
   -h, --help         Show this help message
 EOF
 }
@@ -27,6 +29,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=1; shift ;;
     --skip-venvs) SKIP_VENVS=1; shift ;;
+    --local) SOURCE_MODE="local"; shift ;;
     --version)
       [[ $# -ge 2 ]] || { echo "Error: --version requires an argument" >&2; exit 2; }
       VERSION_OVERRIDE="$2"
@@ -59,7 +62,16 @@ STATE_DIR="${XDG_STATE_HOME}/${APP_NAME}"
 DATA_DIR="${XDG_DATA_HOME}/${APP_NAME}"
 CACHE_DIR="${XDG_CACHE_HOME}/${APP_NAME}"
 RUNTIMES_DIR="${DATA_DIR}/runtimes"
+PYTHON_RUNTIMES_DIR="${RUNTIMES_DIR}/python"
 MODELS_DIR="${DATA_DIR}/models"
+
+GITHUB_REPO="${GITHUB_REPO:-Bohdan-Nerushev/Read-Aloud-v-2}"
+GITHUB_API_URL="${GITHUB_API_URL:-https://api.github.com/repos/${GITHUB_REPO}/tags?per_page=100}"
+GITHUB_ARCHIVE_BASE="${GITHUB_ARCHIVE_BASE:-https://github.com/${GITHUB_REPO}/archive/refs/tags}"
+
+PYTHON_SEARCH_SYSTEM="${PYTHON_SEARCH_SYSTEM:-1}"
+PYTHON_STANDALONE_API_URL="${PYTHON_STANDALONE_API_URL:-https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest}"
+RELEASE_METADATA_CACHE=""
 
 OPT_DIR="${OPT_DIR:-$HOME/.local/opt/${APP_NAME}}"
 RELEASES_DIR="${OPT_DIR}/releases"
@@ -68,10 +80,16 @@ BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 LAUNCHER_PATH="${BIN_DIR}/${APP_NAME}"
 APPS_DIR="${XDG_DATA_HOME}/applications"
 DESKTOP_PATH="${APPS_DIR}/${APP_NAME}.desktop"
+ICON_PATH="${CURRENT_LINK}/src/read_aloud/ui/styles/icons/app_icon.svg"
 
-read_version() {
+normalize_tag() {
+  local raw="${1#v}"
+  printf 'v%s\n' "$raw"
+}
+
+read_local_version() {
   if [[ -n "$VERSION_OVERRIDE" ]]; then
-    printf '%s\n' "$VERSION_OVERRIDE"
+    printf '%s\n' "${VERSION_OVERRIDE#v}"
     return
   fi
   local ver
@@ -83,12 +101,36 @@ read_version() {
   printf '%s\n' "$ver"
 }
 
+resolve_github_tag() {
+  if [[ -n "$VERSION_OVERRIDE" ]]; then
+    normalize_tag "$VERSION_OVERRIDE"
+    return 0
+  fi
+
+  local tags_json latest_tag
+  tags_json="$(curl -fsSL "$GITHUB_API_URL")" || {
+    err "Failed to fetch release tags from ${GITHUB_API_URL}"
+    exit 1
+  }
+  latest_tag="$(printf '%s\n' "$tags_json" \
+    | grep -oE '"name"[[:space:]]*:[[:space:]]*"v[0-9]+\.[0-9]+\.[0-9]+[^"]*"' \
+    | sed -E 's/.*"([^"]+)"$/\1/' \
+    | sort -V \
+    | tail -n1 || true)"
+
+  if [[ -z "$latest_tag" ]]; then
+    err "No version tags (vX.Y.Z) found in GitHub repository ${GITHUB_REPO}. Push a tag (e.g. v0.1.0) or run with --local."
+    exit 1
+  fi
+  printf '%s\n' "$latest_tag"
+}
+
 check_python_minor() {
   local bin="$1"
   local expected="$2"
   [[ -x "$bin" ]] || return 1
   local actual
-  actual="$("$bin" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
+  actual="$("$bin" -c 'import sys, ssl, venv, ensurepip; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
   [[ "$actual" == "$expected" ]]
 }
 
@@ -96,6 +138,12 @@ find_python315() {
   local candidate
   if [[ -n "${PYTHON315:-}" ]] && check_python_minor "$PYTHON315" "3.15"; then
     printf '%s\n' "$PYTHON315"; return 0
+  fi
+  if check_python_minor "${PYTHON_RUNTIMES_DIR}/3.15/bin/python3.15" "3.15"; then
+    printf '%s\n' "${PYTHON_RUNTIMES_DIR}/3.15/bin/python3.15"; return 0
+  fi
+  if [[ "$PYTHON_SEARCH_SYSTEM" -eq 0 ]]; then
+    return 1
   fi
   if candidate="$(command -v python3.15 2>/dev/null)" && check_python_minor "$candidate" "3.15"; then
     printf '%s\n' "$candidate"; return 0
@@ -119,7 +167,16 @@ find_python315() {
 
 find_python314() {
   local candidate
-  for candidate in "${PYTHON314:-}" "/usr/local/bin/python3.14" "$(command -v python3.14 2>/dev/null || true)"; do
+  if [[ -n "${PYTHON314:-}" ]] && check_python_minor "$PYTHON314" "3.14"; then
+    printf '%s\n' "$PYTHON314"; return 0
+  fi
+  if check_python_minor "${PYTHON_RUNTIMES_DIR}/3.14/bin/python3.14" "3.14"; then
+    printf '%s\n' "${PYTHON_RUNTIMES_DIR}/3.14/bin/python3.14"; return 0
+  fi
+  if [[ "$PYTHON_SEARCH_SYSTEM" -eq 0 ]]; then
+    return 1
+  fi
+  for candidate in "/usr/local/bin/python3.14" "$(command -v python3.14 2>/dev/null || true)"; do
     if [[ -n "$candidate" ]] && check_python_minor "$candidate" "3.14"; then
       printf '%s\n' "$candidate"; return 0
     fi
@@ -129,7 +186,16 @@ find_python314() {
 
 find_python312() {
   local candidate
-  for candidate in "${PYTHON312:-}" "/usr/bin/python3.12" "$(command -v python3.12 2>/dev/null || true)"; do
+  if [[ -n "${PYTHON312:-}" ]] && check_python_minor "$PYTHON312" "3.12"; then
+    printf '%s\n' "$PYTHON312"; return 0
+  fi
+  if check_python_minor "${PYTHON_RUNTIMES_DIR}/3.12/bin/python3.12" "3.12"; then
+    printf '%s\n' "${PYTHON_RUNTIMES_DIR}/3.12/bin/python3.12"; return 0
+  fi
+  if [[ "$PYTHON_SEARCH_SYSTEM" -eq 0 ]]; then
+    return 1
+  fi
+  for candidate in "/usr/bin/python3.12" "$(command -v python3.12 2>/dev/null || true)"; do
     if [[ -n "$candidate" ]] && check_python_minor "$candidate" "3.12"; then
       printf '%s\n' "$candidate"; return 0
     fi
@@ -137,12 +203,111 @@ find_python312() {
   return 1
 }
 
+resolve_standalone_python_url() {
+  local minor="$1"
+  local arch target_triple
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64|amd64) target_triple="x86_64-unknown-linux-gnu" ;;
+    aarch64|arm64) target_triple="aarch64-unknown-linux-gnu" ;;
+    *)
+      err "Unsupported CPU architecture for standalone Python download: ${arch}"
+      return 1
+      ;;
+  esac
+
+  if [[ -z "$RELEASE_METADATA_CACHE" ]]; then
+    RELEASE_METADATA_CACHE="$(curl -fsSL "$PYTHON_STANDALONE_API_URL")" || {
+      err "Failed to fetch standalone Python release metadata from ${PYTHON_STANDALONE_API_URL}"
+      return 1
+    }
+  fi
+
+  local minor_re="${minor//./\\.}"
+  local url=""
+  url="$(printf '%s\n' "$RELEASE_METADATA_CACHE" \
+    | grep -oE "(https?|file)://[^\"]+cpython-${minor_re}\.[0-9]+(%2B|\+)[^\"]*-${target_triple}-install_only_stripped\.tar\.gz" \
+    | head -n1 || true)"
+  if [[ -z "$url" ]]; then
+    url="$(printf '%s\n' "$RELEASE_METADATA_CACHE" \
+      | grep -oE "(https?|file)://[^\"]+cpython-${minor_re}\.[0-9]+(%2B|\+)[^\"]*-${target_triple}-install_only\.tar\.gz" \
+      | head -n1 || true)"
+  fi
+  if [[ -z "$url" ]]; then
+    err "Could not find standalone Python ${minor} (${target_triple}) asset in release metadata"
+    return 1
+  fi
+  printf '%s\n' "$url"
+}
+
+install_standalone_python() {
+  local minor="$1"
+  local target_dir="${PYTHON_RUNTIMES_DIR}/${minor}"
+  local target_bin="${target_dir}/bin/python${minor}"
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf '[dry-run] download standalone Python %s into %s (app-local, does not alter system Python)\n' \
+      "$minor" "$target_dir" >&2
+    printf '%s\n' "$target_bin"
+    return 0
+  fi
+
+  local download_url
+  download_url="$(resolve_standalone_python_url "$minor")" || return 1
+
+  mkdir -p "$PYTHON_RUNTIMES_DIR" "$CACHE_DIR"
+  local tmp_archive="${CACHE_DIR}/cpython-${minor}.tar.gz.tmp.$$"
+  local tmp_dir="${PYTHON_RUNTIMES_DIR}/.${minor}.tmp.$$"
+
+  log "Python ${minor} not found or incomplete (missing ssl/venv) — downloading app-local standalone runtime into ${target_dir}" >&2
+  rm -rf "$tmp_dir" "$tmp_archive"
+  mkdir -p "$tmp_dir"
+
+  if ! curl -fsSL "$download_url" -o "$tmp_archive"; then
+    rm -rf "$tmp_dir" "$tmp_archive"
+    err "Failed to download standalone Python ${minor} from ${download_url}"
+    return 1
+  fi
+
+  if ! tar -xzf "$tmp_archive" -C "$tmp_dir" --strip-components=1; then
+    rm -rf "$tmp_dir" "$tmp_archive"
+    err "Failed to extract standalone Python ${minor} archive"
+    return 1
+  fi
+  rm -f "$tmp_archive"
+
+  if ! check_python_minor "${tmp_dir}/bin/python${minor}" "$minor"; then
+    rm -rf "$tmp_dir"
+    err "Downloaded Python ${minor} binary failed verification: ${tmp_dir}/bin/python${minor}"
+    return 1
+  fi
+
+  rm -rf "$target_dir"
+  mv "$tmp_dir" "$target_dir"
+  log "Installed app-local Python ${minor} at ${target_bin} (system Python unchanged)" >&2
+  printf '%s\n' "$target_bin"
+}
+
+ensure_python_runtime() {
+  local minor="$1"
+  local current_bin="$2"
+  if [[ -n "$current_bin" ]]; then
+    printf '%s\n' "$current_bin"
+    return 0
+  fi
+  install_standalone_python "$minor"
+}
+
 check_dependencies() {
   local missing_cmds=()
   local missing_pkgs=()
-  local missing_pythons=()
 
-  for cmd in ffmpeg ffprobe; do
+  local required_cmds=(ffmpeg ffprobe)
+  if [[ "$SOURCE_MODE" == "github" ]]; then
+    required_cmds+=(curl tar)
+  fi
+
+  for cmd in "${required_cmds[@]}"; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
       missing_cmds+=("$cmd")
     fi
@@ -168,14 +333,6 @@ check_dependencies() {
     log "dpkg-query not found; skipping apt package verification."
   fi
 
-  PY315_BIN="$(find_python315 || true)"
-  PY314_BIN="$(find_python314 || true)"
-  PY312_BIN="$(find_python312 || true)"
-
-  [[ -n "$PY315_BIN" ]] || missing_pythons+=("Python 3.15 (set PYTHON315 or install via Poetry)")
-  [[ -n "$PY314_BIN" ]] || missing_pythons+=("Python 3.14 (/usr/local/bin/python3.14 or python3.14)")
-  [[ -n "$PY312_BIN" ]] || missing_pythons+=("Python 3.12 (/usr/bin/python3.12 or python3.12)")
-
   local has_error=0
   if [[ ${#missing_cmds[@]} -gt 0 ]]; then
     err "Missing required commands: ${missing_cmds[*]}"
@@ -186,16 +343,31 @@ check_dependencies() {
     err "Install with: sudo apt update && sudo apt install -y ffmpeg ${missing_pkgs[*]}"
     has_error=1
   fi
-  if [[ ${#missing_pythons[@]} -gt 0 ]]; then
-    err "Missing required Python runtimes:"
-    for item in "${missing_pythons[@]}"; do
-      err "  - $item"
-    done
-    has_error=1
-  fi
 
   if [[ "$has_error" -ne 0 ]]; then
     exit 1
+  fi
+
+  PY315_BIN="$(find_python315 || true)"
+  PY314_BIN="$(find_python314 || true)"
+  PY312_BIN="$(find_python312 || true)"
+
+  if [[ -z "$PY315_BIN" || -z "$PY314_BIN" || -z "$PY312_BIN" ]]; then
+    for cmd in curl tar; do
+      if ! command -v "$cmd" >/dev/null 2>&1; then
+        err "Missing required command '${cmd}' needed to download app-local Python runtime(s)."
+        exit 1
+      fi
+    done
+    if [[ "$DRY_RUN" -eq 0 && -z "$RELEASE_METADATA_CACHE" ]]; then
+      RELEASE_METADATA_CACHE="$(curl -fsSL "$PYTHON_STANDALONE_API_URL")" || {
+        err "Failed to fetch standalone Python release metadata from ${PYTHON_STANDALONE_API_URL}"
+        exit 1
+      }
+    fi
+    PY315_BIN="$(ensure_python_runtime "3.15" "$PY315_BIN")"
+    PY314_BIN="$(ensure_python_runtime "3.14" "$PY314_BIN")"
+    PY312_BIN="$(ensure_python_runtime "3.12" "$PY312_BIN")"
   fi
 
   log "Verified dependencies: ffmpeg, ffprobe, Qt/XCB & espeak-ng libs"
@@ -204,7 +376,8 @@ check_dependencies() {
 
 install_release_files() {
   local release_dir="$1"
-  log "Installing release payload into ${release_dir}"
+  local tag="$2"
+
   run_cmd mkdir -p \
     "$CONFIG_DIR" \
     "$STATE_DIR/jobs" \
@@ -216,6 +389,45 @@ install_release_files() {
     "$BIN_DIR" \
     "$APPS_DIR"
 
+  if [[ "$SOURCE_MODE" == "github" ]]; then
+    local archive_url="${GITHUB_ARCHIVE_BASE}/${tag}.tar.gz"
+    log "Installing release ${tag} from GitHub (${archive_url}) into ${release_dir}"
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+      printf '[dry-run] download and extract %s into %s\n' "$archive_url" "$release_dir"
+      return
+    fi
+
+    local tmp_archive="${CACHE_DIR}/${APP_NAME}-${tag}.tar.gz.tmp.$$"
+    local tmp_stage="${RELEASES_DIR}/.${tag}.tmp.$$"
+    rm -rf "$tmp_archive" "$tmp_stage"
+    mkdir -p "$tmp_stage"
+
+    if ! curl -fsSL "$archive_url" -o "$tmp_archive"; then
+      rm -rf "$tmp_archive" "$tmp_stage"
+      err "Failed to download GitHub release archive: ${archive_url}"
+      exit 1
+    fi
+
+    if ! tar -xzf "$tmp_archive" -C "$tmp_stage" --strip-components=1; then
+      rm -rf "$tmp_archive" "$tmp_stage"
+      err "Failed to extract GitHub release archive: ${archive_url}"
+      exit 1
+    fi
+    rm -f "$tmp_archive"
+
+    rm -rf "$release_dir"
+    mkdir -p "$release_dir"
+    local item
+    for item in src pyproject.toml poetry.lock poetry.toml scripts README.md; do
+      if [[ -e "${tmp_stage}/${item}" ]]; then
+        cp -a "${tmp_stage}/${item}" "${release_dir}/"
+      fi
+    done
+    rm -rf "$tmp_stage"
+    return
+  fi
+
+  log "Installing local release payload into ${release_dir}"
   run_cmd rm -rf "$release_dir"
   run_cmd mkdir -p "$release_dir"
 
@@ -238,7 +450,7 @@ provision_venvs() {
   if command -v poetry >/dev/null 2>&1; then
     run_cmd bash -c "cd $(printf '%q' "$release_dir") && POETRY_VIRTUALENVS_IN_PROJECT=true poetry env use $(printf '%q' "$PY315_BIN") && POETRY_VIRTUALENVS_IN_PROJECT=true poetry install --only main --no-interaction"
   else
-    run_cmd "$PY315_BIN" -m venv "${release_dir}/.venv"
+    run_cmd "$PY315_BIN" -m venv --clear "${release_dir}/.venv"
     run_cmd "${release_dir}/.venv/bin/pip" install --upgrade pip
     run_cmd "${release_dir}/.venv/bin/pip" install "$release_dir"
   fi
@@ -246,14 +458,14 @@ provision_venvs() {
   local piper_venv="${RUNTIMES_DIR}/piper/venv"
   log "Provisioning isolated Piper worker venv (Python 3.14) at ${piper_venv}"
   run_cmd mkdir -p "${RUNTIMES_DIR}/piper"
-  run_cmd "$PY314_BIN" -m venv "$piper_venv"
+  run_cmd "$PY314_BIN" -m venv --clear "$piper_venv"
   run_cmd "${piper_venv}/bin/pip" install --upgrade pip
   run_cmd "${piper_venv}/bin/pip" install "piper-tts==1.9.0" "onnxruntime==1.32.0"
 
   local chatterbox_venv="${RUNTIMES_DIR}/chatterbox/venv"
   log "Provisioning isolated Chatterbox worker venv (Python 3.12) at ${chatterbox_venv}"
   run_cmd mkdir -p "${RUNTIMES_DIR}/chatterbox"
-  run_cmd "$PY312_BIN" -m venv "$chatterbox_venv"
+  run_cmd "$PY312_BIN" -m venv --clear "$chatterbox_venv"
   run_cmd "${chatterbox_venv}/bin/pip" install --upgrade pip
   run_cmd "${chatterbox_venv}/bin/pip" install "chatterbox-tts==0.1.7"
 }
@@ -275,7 +487,7 @@ install_launcher_and_desktop() {
   log "Installing launcher ${LAUNCHER_PATH}"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     printf '[dry-run] write %s (chmod +x)\n' "$LAUNCHER_PATH"
-    printf '[dry-run] write %s\n' "$DESKTOP_PATH"
+    printf '[dry-run] write %s (with Icon=%s)\n' "$DESKTOP_PATH" "$ICON_PATH"
     return
   fi
 
@@ -297,14 +509,19 @@ EOF
   log "Installing desktop entry ${DESKTOP_PATH}"
   cat >"$DESKTOP_PATH" <<EOF
 [Desktop Entry]
+Version=1.0
 Type=Application
 Name=Read-Aloud v2
 Comment=Crash-recoverable Linux desktop audiobook generator
 Exec=${LAUNCHER_PATH}
+Icon=${ICON_PATH}
 Terminal=false
 Categories=AudioVideo;Audio;Utility;
 StartupWMClass=read-aloud-v2
 EOF
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$APPS_DIR" 2>/dev/null || true
+  fi
 }
 
 run_smoke_check() {
@@ -328,21 +545,29 @@ run_smoke_check() {
 
   [[ -x "$LAUNCHER_PATH" ]] || { err "Launcher not executable: ${LAUNCHER_PATH}"; exit 1; }
   [[ -f "$DESKTOP_PATH" ]] || { err "Desktop entry missing: ${DESKTOP_PATH}"; exit 1; }
+  [[ -f "$ICON_PATH" ]] || { err "App icon missing: ${ICON_PATH}"; exit 1; }
   PYTHONPATH="${CURRENT_LINK}/src" "$py_bin" -c "import read_aloud, read_aloud.infrastructure.xdg"
 }
 
 main() {
   check_dependencies
-  VERSION="$(read_version)"
-  RELEASE_DIR="${RELEASES_DIR}/v${VERSION}"
 
-  install_release_files "$RELEASE_DIR"
+  if [[ "$SOURCE_MODE" == "github" ]]; then
+    TAG="$(resolve_github_tag)"
+    VERSION="${TAG#v}"
+  else
+    VERSION="$(read_local_version)"
+    TAG="v${VERSION}"
+  fi
+  RELEASE_DIR="${RELEASES_DIR}/${TAG}"
+
+  install_release_files "$RELEASE_DIR" "$TAG"
   provision_venvs "$RELEASE_DIR"
   swap_current_symlink "$RELEASE_DIR"
   install_launcher_and_desktop
   run_smoke_check
 
-  log "Successfully installed ${APP_NAME} v${VERSION}"
+  log "Successfully installed ${APP_NAME} ${TAG} (source=${SOURCE_MODE})"
 }
 
 main

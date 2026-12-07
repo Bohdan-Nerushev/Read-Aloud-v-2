@@ -35,10 +35,11 @@ Running local ML engines in isolated subprocess virtualenvs also guarantees clea
 
 Useful options:
 - `./scripts/install.sh --dry-run` — verify system dependencies and preview install steps without modifying files.
+- `./scripts/install.sh --version <X.Y.Z>` — install a specific GitHub release tag (e.g. `0.1.0` or `v0.1.0`; defaults to the latest `v*` tag on `Bohdan-Nerushev/Read-Aloud-v-2`).
+- `./scripts/install.sh --local` — install from the local repository working tree instead of GitHub (for local development).
 - `./scripts/install.sh --skip-venvs` — install release files, launcher, and `.desktop` entry without provisioning worker virtualenvs (for offline/sandbox verification).
-- `./scripts/install.sh --version <X.Y.Z>` — override the release version from `pyproject.toml`.
 
-`scripts/install.sh` verifies Ubuntu dependencies and Python runtimes, installs the versioned release under `~/.local/opt/read-aloud-v2/releases/v<VERSION>` with an atomic `current` symlink, provisions isolated worker venvs under `~/.local/share/read-aloud-v2/runtimes/{piper,chatterbox}/venv`, installs `~/.local/bin/read-aloud-v2` and `~/.local/share/applications/read-aloud-v2.desktop`, and runs a startup smoke check.
+`scripts/install.sh` verifies Ubuntu dependencies and Python runtimes (checking `ssl`, `venv`, and `ensurepip`, and automatically downloading any missing or incomplete Python `3.15`/`3.14`/`3.12` standalone build strictly into `~/.local/share/read-aloud-v2/runtimes/python/<ver>` without altering system Python), downloads the latest GitHub tag into `~/.local/opt/read-aloud-v2/releases/v<VERSION>` with an atomic `current` symlink, provisions isolated worker venvs under `~/.local/share/read-aloud-v2/runtimes/{piper,chatterbox}/venv`, installs `~/.local/bin/read-aloud-v2` and `~/.local/share/applications/read-aloud-v2.desktop` (with app icon and `update-desktop-database`), and runs a startup smoke check.
 
 ## Updating
 
@@ -48,12 +49,21 @@ Useful options:
 
 `scripts/update.sh`:
 1. Acquires `$XDG_RUNTIME_DIR/read-aloud-v2.lock` via `flock -n` (refuses to run while the app is open).
-2. Backs up `~/.local/state/read-aloud-v2/state.db`.
-3. Stages the new release and atomically swaps `~/.local/opt/read-aloud-v2/current`.
-4. Runs a smoke check; if it fails, automatically restores the previous `current` symlink and `state.db` backup.
-5. Preserves all downloaded models, queue state, and `final/` audiobooks.
+2. Resolves the latest GitHub release tag (`vX.Y.Z`) from `Bohdan-Nerushev/Read-Aloud-v-2` and exits cleanly (`Already up to date`) if it is already active.
+3. Backs up `~/.local/state/read-aloud-v2/state.db`.
+4. Downloads and stages the new release tag and atomically swaps `~/.local/opt/read-aloud-v2/current`.
+5. Runs a smoke check; if it fails, automatically restores the previous `current` symlink and `state.db` backup.
+6. Preserves all downloaded models, queue state, and `final/` audiobooks.
 
-Options: `--skip-venvs`, `--version <X.Y.Z>`. Set `SMOKE_TEST_CMD` to customize the post-swap smoke test.
+Options: `--version <X.Y.Z>`, `--local`, `--force`, `--skip-venvs`. Set `SMOKE_TEST_CMD` to customize the post-swap smoke test.
+
+### Publishing a New Release Tag
+To publish a versioned release for `install.sh` and `update.sh`:
+
+```bash
+git tag -a v0.1.0 -m "Release v0.1.0"
+git push origin v0.1.0
+```
 
 ## Uninstalling
 

@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796651644.9357295,
-    "seen": 1796651646.6124172,
-    "ast_hash": "c3dccfc5caa37a58b6e5b9ed934f872e",
+    "mtime": 1796659962.0527909,
+    "seen": 1796660065.7163317,
+    "ast_hash": "566ee8fe0d6c5b4ad7bbc641cb89e370",
     "semantic_hash": ""
   },
   "openspec/changes/read-aloud-v2-core-app/.openspec.yaml": {
@@ -120,9 +120,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/domain/ports.py": {
-    "mtime": 1796650812.6287951,
-    "seen": 1796651022.3966117,
-    "ast_hash": "acf249cbdb34b438182e751f0fe34b3c",
+    "mtime": 1796659039.8388512,
+    "seen": 1796659062.66295,
+    "ast_hash": "0a486da08649ee51d537ab122715ddf6",
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/__init__.py": {
@@ -294,21 +294,21 @@
     "semantic_hash": ""
   },
   "scripts/install.sh": {
-    "mtime": 1796651644.9357295,
-    "seen": 1796651646.6122944,
-    "ast_hash": "3af2735d2c251fe471efbcd485a82204",
+    "mtime": 1796659940.462833,
+    "seen": 1796660065.7162497,
+    "ast_hash": "0fbc5de0d176833098d80b3d6396059c",
     "semantic_hash": ""
   },
   "scripts/uninstall.sh": {
-    "mtime": 1796651644.9359634,
-    "seen": 1796651646.6122983,
-    "ast_hash": "cdf9a68f03a3841cbd895be93e733771",
+    "mtime": 1796659962.046791,
+    "seen": 1796660065.7162511,
+    "ast_hash": "b6aa0cbc16ed298f93a8155d448a1c56",
     "semantic_hash": ""
   },
   "scripts/update.sh": {
-    "mtime": 1796651644.9361181,
-    "seen": 1796651646.6123,
-    "ast_hash": "db65965352da091b9f74108db59225cd",
+    "mtime": 1796659940.4708328,
+    "seen": 1796660065.716252,
+    "ast_hash": "18ebeb450be179e229d4202b4c26186e",
     "semantic_hash": ""
   },
   "src/read_aloud/application/event_bus.py": {
@@ -492,15 +492,15 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/main_window.py": {
-    "mtime": 1796651645.103722,
-    "seen": 1796651646.612375,
-    "ast_hash": "7f1e96cc65797f7bb1d9704525553a71",
+    "mtime": 1796659036.223839,
+    "seen": 1796659062.6630023,
+    "ast_hash": "76dde2d7d55e67cc7dde7be921087332",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/presenter.py": {
-    "mtime": 1796651829.7611392,
-    "seen": 1796652195.4592066,
-    "ast_hash": "37a5792a8a0bd81c888bf2238031e806",
+    "mtime": 1796658781.309539,
+    "seen": 1796658825.9476945,
+    "ast_hash": "5f3be1fe92991d6263f61b9b9f7a4151",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/elided_label.py": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_lifecycle_scripts.py": {
-    "mtime": 1796651644.936243,
-    "seen": 1796651646.612406,
-    "ast_hash": "3013a05689c2959c363dfc4672b26458",
+    "mtime": 1796660056.7185967,
+    "seen": 1796660065.7163236,
+    "ast_hash": "85f6717eb571fb69bedfbf393abb0673",
     "semantic_hash": ""
   },
   "tests/unit/test_orchestrator.py": {
@@ -624,9 +624,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/main.py": {
-    "mtime": 1796651851.6680884,
-    "seen": 1796652195.4591978,
-    "ast_hash": "9f14af1561a0165e616a60fe9ff31f25",
+    "mtime": 1796659036.232839,
+    "seen": 1796659062.662989,
+    "ast_hash": "059e6597062cca38c675c5b0253494e7",
     "semantic_hash": ""
   },
   "tests/e2e/test_e2e_workflows.py": {
@@ -639,6 +639,36 @@
     "mtime": 1796652104.9707122,
     "seen": 1796652195.459218,
     "ast_hash": "bf4dbf91e63fb3a475c5c90782a725e7",
+    "semantic_hash": ""
+  },
+  "src/read_aloud/infrastructure/models/__init__.py": {
+    "mtime": 1796658762.5786185,
+    "seen": 1796658825.9476652,
+    "ast_hash": "0d6f03ecc803a7302f160d49be3fd800",
+    "semantic_hash": ""
+  },
+  "src/read_aloud/infrastructure/models/downloader.py": {
+    "mtime": 1796658762.5846186,
+    "seen": 1796658825.9476662,
+    "ast_hash": "c4078eab1f5dbcb38159f6c688237dd1",
+    "semantic_hash": ""
+  },
+  "tests/unit/test_model_downloader.py": {
+    "mtime": 1796658812.575407,
+    "seen": 1796658825.947715,
+    "ast_hash": "299cd5fb9308d94e95f5dfb5ae4a0ef4",
+    "semantic_hash": ""
+  },
+  "src/read_aloud/ui/assets/read-aloud-v2.png": {
+    "mtime": 1796659018.3897767,
+    "seen": 1796659062.6630578,
+    "ast_hash": "0863d73bd1d82eb501b91302ce86fc19",
+    "semantic_hash": ""
+  },
+  "src/read_aloud/ui/styles/icons/app_icon.svg": {
+    "mtime": 1796659940.4538329,
+    "seen": 1796660065.7163408,
+    "ast_hash": "489346c6c0c4276a4ae088e3c3e25f94",
     "semantic_hash": ""
   }
 }

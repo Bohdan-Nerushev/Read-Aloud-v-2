@@ -18,6 +18,7 @@ from read_aloud.application.use_cases.reorder_queue import ReorderQueueUseCase
 from read_aloud.domain.errors import InstanceAlreadyRunningError
 from read_aloud.infrastructure.audio.ffmpeg_processor import FfmpegAudioProcessor
 from read_aloud.infrastructure.logging.jsonl_logger import configure_jsonl_logger
+from read_aloud.infrastructure.models.downloader import TrustedModelDownloader
 from read_aloud.infrastructure.monitoring.resource_monitor import ResourceMonitor
 from read_aloud.infrastructure.persistence.sqlite_repo import SqliteJobRepository
 from read_aloud.infrastructure.persistence.workspace_manager import JobWorkspaceManager
@@ -40,6 +41,7 @@ class AppContainer:
     repo: SqliteJobRepository
     audio_processor: FfmpegAudioProcessor
     monitor: ResourceMonitor
+    model_downloader: TrustedModelDownloader
     engine_registry: EngineRegistry
     queue_service: QueueService
     recovery_service: RecoveryService
@@ -51,8 +53,9 @@ class AppContainer:
     recovery_report: RecoveryReport
 
     def close(self) -> None:
-        """Stop active TTS workers and close persistence cleanly."""
+        """Stop active TTS workers, cancel pending downloads, and close persistence cleanly."""
         try:
+            self.model_downloader.cancel_all()
             self.orchestrator.shutdown()
         finally:
             self.repo.close()
@@ -83,6 +86,7 @@ def build_container(
     repo = SqliteJobRepository(resolved_paths.state_db)
     audio_processor = FfmpegAudioProcessor()
     monitor = ResourceMonitor()
+    model_downloader = TrustedModelDownloader(resolved_paths.models_dir)
     engine_registry = create_engine_registry()
     queue_service = QueueService(repo, event_bus=event_bus)
     recovery_service = RecoveryService(repo, workspace_manager, event_bus=event_bus)
@@ -121,6 +125,7 @@ def build_container(
         repo=repo,
         audio_processor=audio_processor,
         monitor=monitor,
+        model_downloader=model_downloader,
         engine_registry=engine_registry,
         queue_service=queue_service,
         recovery_service=recovery_service,
@@ -153,11 +158,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         from read_aloud.ui.engine_panels.edge_panel import EdgeSettingsPanel
         from read_aloud.ui.engine_panels.piper_panel import PiperSettingsPanel
         from read_aloud.ui.engine_panels.registry import EngineSettingsRegistry
-        from read_aloud.ui.main_window import MainWindow
+        from read_aloud.ui.main_window import MainWindow, get_app_icon
         from read_aloud.ui.presenter import AppPresenter
 
         app = QApplication(list(argv) if argv is not None else sys.argv)
         app.setApplicationName("Read-Aloud v2")
+        app_icon = get_app_icon()
+        if not app_icon.isNull():
+            app.setWindowIcon(app_icon)
 
         container = build_container(paths=paths, register_shutdown_hooks=True)
 
@@ -174,6 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             enqueue_use_case=container.enqueue_use_case,
             control_use_case=container.control_use_case,
             reorder_use_case=container.reorder_use_case,
+            model_downloader=container.model_downloader,
         )
         window = MainWindow(presenter=presenter, registry=ui_registry)
         app.aboutToQuit.connect(container.close)

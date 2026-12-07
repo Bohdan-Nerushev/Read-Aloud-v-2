@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -34,9 +35,18 @@ from read_aloud.ui.engine_panels.registry import (
 from read_aloud.ui.presenter import AppPresenter
 from read_aloud.ui.styles import load_dark_workstation_qss
 from read_aloud.ui.widgets.elided_label import ElidedLabel
+from read_aloud.ui.widgets.hybrid_weights_widget import HybridWeightsWidget
 from read_aloud.ui.widgets.model_status_pill import ModelStatusPill
 from read_aloud.ui.widgets.oom_banner import OomBanner
 from read_aloud.ui.widgets.queue_list import QueueListWidget
+
+
+APP_ICON_PATH = Path(__file__).resolve().parent / "assets" / "read-aloud-v2.png"
+
+
+def get_app_icon() -> QIcon:
+    """Return the application QIcon when bundled asset exists."""
+    return QIcon(str(APP_ICON_PATH)) if APP_ICON_PATH.is_file() else QIcon()
 
 
 class MainWindow(QMainWindow):
@@ -50,6 +60,9 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Read-Aloud v2 — Audio Workstation")
+        icon = get_app_icon()
+        if not icon.isNull():
+            self.setWindowIcon(icon)
         self.setMinimumSize(880, 620)
         self.resize(1280, 800)
         self.setStyleSheet(load_dark_workstation_qss())
@@ -277,6 +290,26 @@ class MainWindow(QMainWindow):
             self._panels[engine_id] = panel
             self.engine_stack.addWidget(panel)
             self.engine_combo.addItem(display_name, engine_id)
+            weights_widget = getattr(panel, "weights_widget", None)
+            if isinstance(weights_widget, HybridWeightsWidget):
+                weights_widget.download_requested.connect(
+                    lambda eid=engine_id, p=panel: self.presenter.start_weights_download(
+                        eid, p.get_config()
+                    )
+                )
+                weights_widget.download_cancelled.connect(
+                    lambda eid=engine_id: self.presenter.cancel_weights_download(eid)
+                )
+            weights_widget = getattr(panel, "weights_widget", None)
+            if isinstance(weights_widget, HybridWeightsWidget):
+                weights_widget.download_requested.connect(
+                    lambda eid=engine_id, p=panel: self.presenter.start_weights_download(
+                        eid, p.get_config()
+                    )
+                )
+                weights_widget.download_cancelled.connect(
+                    lambda eid=engine_id: self.presenter.cancel_weights_download(eid)
+                )
 
         self.engine_combo.blockSignals(False)
         if self.engine_combo.count() > 0:
@@ -311,6 +344,12 @@ class MainWindow(QMainWindow):
         self.presenter.oom_occurred.connect(self._on_oom_occurred, queued)
         self.presenter.crash_recovered.connect(self._on_crash_recovered, queued)
         self.presenter.error_occurred.connect(self._on_error_occurred, queued)
+        self.presenter.download_progress.connect(self._on_download_progress, queued)
+        self.presenter.download_finished.connect(self._on_download_finished, queued)
+        self.presenter.download_failed.connect(self._on_download_failed, queued)
+        self.presenter.download_progress.connect(self._on_download_progress, queued)
+        self.presenter.download_finished.connect(self._on_download_finished, queued)
+        self.presenter.download_failed.connect(self._on_download_failed, queued)
 
     def _configure_tab_order(self) -> None:
         self.setTabOrder(self.select_file_btn, self.output_name_edit)
@@ -462,6 +501,46 @@ class MainWindow(QMainWindow):
 
     def _on_error_occurred(self, message: str) -> None:
         self._show_validation_error(message)
+
+    def _on_download_progress(self, engine_id: str, percent: int, detail: str) -> None:
+        widget = self._weights_widget_for(engine_id)
+        if widget is not None:
+            widget.set_download_progress(percent, detail)
+
+    def _on_download_finished(self, engine_id: str, target_dir: object) -> None:
+        widget = self._weights_widget_for(engine_id)
+        if widget is not None and isinstance(target_dir, (Path, str)):
+            widget.finish_download(target_dir)
+
+    def _on_download_failed(self, engine_id: str, reason: str) -> None:
+        widget = self._weights_widget_for(engine_id)
+        if widget is not None:
+            widget.fail_download(reason)
+
+    def _weights_widget_for(self, engine_id: str) -> HybridWeightsWidget | None:
+        panel = self._panels.get(engine_id)
+        widget = getattr(panel, "weights_widget", None) if panel is not None else None
+        return widget if isinstance(widget, HybridWeightsWidget) else None
+
+    def _on_download_progress(self, engine_id: str, percent: int, detail: str) -> None:
+        widget = self._weights_widget_for(engine_id)
+        if widget is not None:
+            widget.set_download_progress(percent, detail)
+
+    def _on_download_finished(self, engine_id: str, target_dir: Path) -> None:
+        widget = self._weights_widget_for(engine_id)
+        if widget is not None:
+            widget.finish_download(target_dir)
+
+    def _on_download_failed(self, engine_id: str, reason: str) -> None:
+        widget = self._weights_widget_for(engine_id)
+        if widget is not None:
+            widget.fail_download(reason)
+
+    def _weights_widget_for(self, engine_id: str) -> HybridWeightsWidget | None:
+        panel = self._panels.get(engine_id)
+        widget = getattr(panel, "weights_widget", None)
+        return widget if isinstance(widget, HybridWeightsWidget) else None
 
     def _show_validation_error(self, message: str) -> None:
         self.validation_label.setText(message)

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import fcntl
+import json
 import os
+import platform
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -19,12 +22,40 @@ ALL_SCRIPTS = (
 )
 
 
+def _make_mock_python(directory: Path, minor: str, *, fail_ssl: bool = False) -> Path:
+    """Create a tiny executable wrapper pretending to be Python <minor>."""
+    directory.mkdir(parents=True, exist_ok=True)
+    script = directory / f"mock_python_{minor}_{'nossl' if fail_ssl else 'ok'}"
+    if fail_ssl:
+        body = (
+            "#!/usr/bin/env bash\n"
+            'if [[ "${1:-}" == "-c" && "${2:-}" == *"ssl"* ]]; then\n'
+            '  echo "ModuleNotFoundError: No module named \'_ssl\'" >&2\n'
+            "  exit 1\n"
+            "fi\n"
+            f'printf "%s\\n" "{minor}"\n'
+        )
+    else:
+        body = (
+            "#!/usr/bin/env bash\n"
+            'if [[ "${1:-}" == "-c" && "${2:-}" == *"sys.version_info"* ]]; then\n'
+            f'  printf "%s\\n" "{minor}"\n'
+            "  exit 0\n"
+            "fi\n"
+            f'exec "{sys.executable}" "$@"\n'
+        )
+    script.write_text(body, encoding="utf-8")
+    script.chmod(0o755)
+    return script
+
+
 def _sandbox_env(tmp_path: Path) -> dict[str, str]:
     """Build an isolated HOME + XDG environment pointing to tmp_path."""
     home = tmp_path / "home"
     home.mkdir(parents=True, exist_ok=True)
     runtime_dir = tmp_path / "runtime"
     runtime_dir.mkdir(parents=True, exist_ok=True)
+    mock_py_dir = tmp_path / "mock_pythons"
 
     env = os.environ.copy()
     env.update(
@@ -36,11 +67,15 @@ def _sandbox_env(tmp_path: Path) -> dict[str, str]:
             "XDG_CACHE_HOME": str(home / ".cache"),
             "XDG_RUNTIME_DIR": str(runtime_dir),
             "PYTHON315": sys.executable,
+            "PYTHON314": str(_make_mock_python(mock_py_dir, "3.14")),
+            "PYTHON312": str(_make_mock_python(mock_py_dir, "3.12")),
         }
     )
     env.pop("OPT_DIR", None)
     env.pop("BIN_DIR", None)
     env.pop("SMOKE_TEST_CMD", None)
+    env.pop("GITHUB_API_URL", None)
+    env.pop("GITHUB_ARCHIVE_BASE", None)
     return env
 
 
@@ -81,7 +116,7 @@ def test_install_dry_run_makes_no_filesystem_changes(tmp_path: Path) -> None:
     env = _sandbox_env(tmp_path)
     home = Path(env["HOME"])
 
-    result = _run_script(SCRIPTS_DIR / "install.sh", ["--dry-run", "--skip-venvs"], env)
+    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--dry-run", "--skip-venvs"], env)
     assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
     assert "[dry-run]" in result.stdout
     assert not (home / ".local" / "opt" / "read-aloud-v2").exists()
@@ -93,7 +128,7 @@ def test_install_sandboxed_skip_venvs(tmp_path: Path) -> None:
     env = _sandbox_env(tmp_path)
     home = Path(env["HOME"])
 
-    result = _run_script(SCRIPTS_DIR / "install.sh", ["--skip-venvs"], env)
+    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
     assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
 
     opt_dir = home / ".local" / "opt" / "read-aloud-v2"
@@ -108,7 +143,9 @@ def test_install_sandboxed_skip_venvs(tmp_path: Path) -> None:
     assert current_link.resolve() == release_dir.resolve()
     assert launcher.is_file() and os.access(launcher, os.X_OK)
     assert desktop.is_file()
-    assert f"Exec={launcher}" in desktop.read_text(encoding="utf-8")
+    desktop_text = desktop.read_text(encoding="utf-8")
+    assert f"Exec={launcher}" in desktop_text
+    assert f"Icon={current_link}/src/read_aloud/ui/styles/icons/app_icon.svg" in desktop_text
 
     for expected_dir in (
         home / ".config" / "read-aloud-v2",
@@ -123,7 +160,7 @@ def test_install_sandboxed_skip_venvs(tmp_path: Path) -> None:
 
 def test_update_refuses_while_instance_lock_is_held(tmp_path: Path) -> None:
     env = _sandbox_env(tmp_path)
-    install_res = _run_script(SCRIPTS_DIR / "install.sh", ["--skip-venvs"], env)
+    install_res = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
     assert install_res.returncode == 0, install_res.stderr
 
     lock_path = Path(env["XDG_RUNTIME_DIR"]) / "read-aloud-v2.lock"
@@ -132,7 +169,7 @@ def test_update_refuses_while_instance_lock_is_held(tmp_path: Path) -> None:
         try:
             update_res = _run_script(
                 SCRIPTS_DIR / "update.sh",
-                ["--skip-venvs", "--version", "0.2.0"],
+                ["--local", "--skip-venvs", "--version", "0.2.0"],
                 env,
             )
         finally:
@@ -146,7 +183,7 @@ def test_update_success_and_preserves_state_models_and_final(tmp_path: Path) -> 
     env = _sandbox_env(tmp_path)
     home = Path(env["HOME"])
 
-    install_res = _run_script(SCRIPTS_DIR / "install.sh", ["--skip-venvs"], env)
+    install_res = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
     assert install_res.returncode == 0, install_res.stderr
 
     state_db = home / ".local" / "state" / "read-aloud-v2" / "state.db"
@@ -160,7 +197,7 @@ def test_update_success_and_preserves_state_models_and_final(tmp_path: Path) -> 
 
     update_res = _run_script(
         SCRIPTS_DIR / "update.sh",
-        ["--skip-venvs", "--version", "0.2.0"],
+        ["--local", "--skip-venvs", "--version", "0.2.0"],
         env,
         cwd=final_dir.parent,
     )
@@ -177,7 +214,7 @@ def test_update_rolls_back_symlink_and_state_db_on_failed_smoke_test(tmp_path: P
     env = _sandbox_env(tmp_path)
     home = Path(env["HOME"])
 
-    install_res = _run_script(SCRIPTS_DIR / "install.sh", ["--skip-venvs"], env)
+    install_res = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
     assert install_res.returncode == 0, install_res.stderr
 
     opt_dir = home / ".local" / "opt" / "read-aloud-v2"
@@ -194,7 +231,7 @@ def test_update_rolls_back_symlink_and_state_db_on_failed_smoke_test(tmp_path: P
 
     update_res = _run_script(
         SCRIPTS_DIR / "update.sh",
-        ["--skip-venvs", "--version", "0.2.0"],
+        ["--local", "--skip-venvs", "--version", "0.2.0"],
         failing_env,
     )
     assert update_res.returncode != 0
@@ -211,7 +248,7 @@ def test_uninstall_keep_data_and_purge_preserve_final_outputs(tmp_path: Path) ->
     home = Path(env["HOME"])
 
     # Install and populate user config, state, models, runtimes, cache, and final/ outputs.
-    install_res = _run_script(SCRIPTS_DIR / "install.sh", ["--skip-venvs"], env)
+    install_res = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
     assert install_res.returncode == 0, install_res.stderr
 
     config_file = home / ".config" / "read-aloud-v2" / "settings.json"
@@ -246,8 +283,162 @@ def test_uninstall_keep_data_and_purge_preserve_final_outputs(tmp_path: Path) ->
     assert cwd_final_book.read_bytes() == b"cwd-audiobook"
     assert home_final_book.read_bytes() == b"home-audiobook"
 
+
+def _create_fake_python_tarball(tmp_path: Path, minor: str) -> Path:
+    """Build a minimal python-build-standalone-style tar.gz archive for offline tests."""
+    arch = platform.machine()
+    triple = "aarch64-unknown-linux-gnu" if arch in ("aarch64", "arm64") else "x86_64-unknown-linux-gnu"
+    stage = tmp_path / f"stage_{minor}"
+    bin_dir = stage / "python" / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    py_script = bin_dir / f"python{minor}"
+    py_script.write_text(
+        f"#!/usr/bin/env bash\n"
+        f'if [[ "${{1:-}}" == "-c" && "${{2:-}}" == *"sys.version_info"* ]]; then\n'
+        f'  printf "%s\\n" "{minor}"\n'
+        f"  exit 0\n"
+        f"fi\n"
+        f'exec "{sys.executable}" "$@"\n',
+        encoding="utf-8",
+    )
+    py_script.chmod(0o755)
+
+    archive_name = f"cpython-{minor}.99+20261201-{triple}-install_only_stripped.tar.gz"
+    archive_path = tmp_path / archive_name
+    with tarfile.open(archive_path, "w:gz") as tf:
+        tf.add(stage / "python", arcname="python")
+    return archive_path
+
+
+def test_install_dry_run_missing_python_reports_local_download_without_changes(
+    tmp_path: Path,
+) -> None:
+    env = _sandbox_env(tmp_path)
+    env.pop("PYTHON315", None)
+    env.pop("PYTHON314", None)
+    env.pop("PYTHON312", None)
+    env["PYTHON_SEARCH_SYSTEM"] = "0"
+    home = Path(env["HOME"])
+
+    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--dry-run", "--skip-venvs"], env)
+    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
+    for minor in ("3.15", "3.14", "3.12"):
+        assert f"[dry-run] download standalone Python {minor}" in result.stderr
+    assert not (home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python").exists()
+    assert not (home / ".local" / "bin").exists()
+
+
+def test_install_downloads_missing_python_locally_without_touching_system_bin(
+    tmp_path: Path,
+) -> None:
+    env = _sandbox_env(tmp_path)
+    home = Path(env["HOME"])
+
+    tar_314 = _create_fake_python_tarball(tmp_path, "3.14")
+    tar_312 = _create_fake_python_tarball(tmp_path, "3.12")
+    release_json = tmp_path / "release.json"
+    release_json.write_text(
+        json.dumps(
+            {
+                "assets": [
+                    {"browser_download_url": tar_314.as_uri()},
+                    {"browser_download_url": tar_312.as_uri()},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    env["PYTHON_SEARCH_SYSTEM"] = "0"
+    env.pop("PYTHON314", None)
+    env.pop("PYTHON312", None)
+    env["PYTHON_STANDALONE_API_URL"] = release_json.as_uri()
+
+    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
+    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
+
+    py314_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.14" / "bin" / "python3.14"
+    py312_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.12" / "bin" / "python3.12"
+    assert py314_local.is_file() and os.access(py314_local, os.X_OK)
+    assert py312_local.is_file() and os.access(py312_local, os.X_OK)
+
+    # Ensure ~/.local/bin contains ONLY the app launcher and never shadows python/python3.
+    bin_entries = sorted(p.name for p in (home / ".local" / "bin").iterdir())
+    assert bin_entries == ["read-aloud-v2"]
+
+    # Second run must reuse the app-local Pythons without touching the API URL.
+    env["PYTHON_STANDALONE_API_URL"] = "file:///nonexistent/should-not-be-fetched.json"
+    rerun = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
+    assert rerun.returncode == 0, f"stderr:\n{rerun.stderr}\nstdout:\n{rerun.stdout}"
+
+
+def _create_fake_github_release_tarball(archive_dir: Path, tag: str) -> Path:
+    """Create a GitHub-style tag tarball (<repo>-<ver>/...) from the current repo files."""
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    archive_path = archive_dir / f"{tag}.tar.gz"
+    prefix = f"Read-Aloud-v-2-{tag.lstrip('v')}"
+    with tarfile.open(archive_path, "w:gz") as tf:
+        for item in ("src", "pyproject.toml", "poetry.lock", "poetry.toml", "scripts", "README.md"):
+            full = REPO_ROOT / item
+            if full.exists():
+                tf.add(full, arcname=f"{prefix}/{item}")
+    return archive_path
+
+
+def test_install_and_update_from_github_tags_and_already_up_to_date(tmp_path: Path) -> None:
+    env = _sandbox_env(tmp_path)
+    home = Path(env["HOME"])
+    gh_archives = tmp_path / "gh_tags"
+    _create_fake_github_release_tarball(gh_archives, "v0.1.0")
+    _create_fake_github_release_tarball(gh_archives, "v0.2.0")
+
+    tags_json = tmp_path / "tags.json"
+    tags_json.write_text(json.dumps([{"name": "v0.1.0"}, {"name": "v0.2.0"}]), encoding="utf-8")
+
+    env["GITHUB_API_URL"] = tags_json.as_uri()
+    env["GITHUB_ARCHIVE_BASE"] = gh_archives.as_uri()
+
+    # 1. Install pinned v0.1.0 directly from GitHub archive.
+    inst = _run_script(SCRIPTS_DIR / "install.sh", ["--version", "0.1.0", "--skip-venvs"], env)
+    assert inst.returncode == 0, f"stderr:\n{inst.stderr}\nstdout:\n{inst.stdout}"
+    opt_dir = home / ".local" / "opt" / "read-aloud-v2"
+    assert (opt_dir / "current").resolve() == (opt_dir / "releases" / "v0.1.0").resolve()
+
+    # 2. Update without --version picks latest GitHub tag (v0.2.0).
+    upd = _run_script(SCRIPTS_DIR / "update.sh", ["--skip-venvs"], env)
+    assert upd.returncode == 0, f"stderr:\n{upd.stderr}\nstdout:\n{upd.stdout}"
+    assert (opt_dir / "current").resolve() == (opt_dir / "releases" / "v0.2.0").resolve()
+
+    # 3. Second update skips with "Already up to date (v0.2.0)".
+    upd2 = _run_script(SCRIPTS_DIR / "update.sh", ["--skip-venvs"], env)
+    assert upd2.returncode == 0, f"stderr:\n{upd2.stderr}\nstdout:\n{upd2.stdout}"
+    assert "already up to date (v0.2.0)" in upd2.stdout.lower()
+
+
+def test_install_rejects_python_missing_ssl_and_downloads_standalone(tmp_path: Path) -> None:
+    env = _sandbox_env(tmp_path)
+    home = Path(env["HOME"])
+
+    broken_py314 = _make_mock_python(tmp_path / "broken", "3.14", fail_ssl=True)
+    tar_314 = _create_fake_python_tarball(tmp_path, "3.14")
+    release_json = tmp_path / "release.json"
+    release_json.write_text(
+        json.dumps({"assets": [{"browser_download_url": tar_314.as_uri()}]}),
+        encoding="utf-8",
+    )
+
+    env["PYTHON314"] = str(broken_py314)
+    env["PYTHON_SEARCH_SYSTEM"] = "0"
+    env["PYTHON_STANDALONE_API_URL"] = release_json.as_uri()
+
+    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
+    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
+
+    py314_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.14" / "bin" / "python3.14"
+    assert py314_local.is_file() and os.access(py314_local, os.X_OK)
+
     # 2. Re-install, then verify --purge without 'yes' aborts without deleting anything.
-    reinstall_res = _run_script(SCRIPTS_DIR / "install.sh", ["--skip-venvs"], env)
+    reinstall_res = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
     assert reinstall_res.returncode == 0, reinstall_res.stderr
 
     declined_res = _run_script(
@@ -278,3 +469,157 @@ def test_uninstall_keep_data_and_purge_preserve_final_outputs(tmp_path: Path) ->
     assert not (home / ".cache" / "read-aloud-v2").exists()
     assert cwd_final_book.read_bytes() == b"cwd-audiobook"
     assert home_final_book.read_bytes() == b"home-audiobook"
+
+
+def _create_fake_python_tarball(tmp_path: Path, minor: str) -> Path:
+    """Build a minimal python-build-standalone-style tar.gz archive for offline tests."""
+    arch = platform.machine()
+    triple = "aarch64-unknown-linux-gnu" if arch in ("aarch64", "arm64") else "x86_64-unknown-linux-gnu"
+    stage = tmp_path / f"stage_{minor}"
+    bin_dir = stage / "python" / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    py_script = bin_dir / f"python{minor}"
+    py_script.write_text(
+        f"#!/usr/bin/env bash\n"
+        f'if [[ "${{1:-}}" == "-c" && "${{2:-}}" == *"sys.version_info"* ]]; then\n'
+        f'  printf "%s\\n" "{minor}"\n'
+        f"  exit 0\n"
+        f"fi\n"
+        f'exec "{sys.executable}" "$@"\n',
+        encoding="utf-8",
+    )
+    py_script.chmod(0o755)
+
+    archive_name = f"cpython-{minor}.99+20261201-{triple}-install_only_stripped.tar.gz"
+    archive_path = tmp_path / archive_name
+    with tarfile.open(archive_path, "w:gz") as tf:
+        tf.add(stage / "python", arcname="python")
+    return archive_path
+
+
+def test_install_dry_run_missing_python_reports_local_download_without_changes(
+    tmp_path: Path,
+) -> None:
+    env = _sandbox_env(tmp_path)
+    env.pop("PYTHON315", None)
+    env.pop("PYTHON314", None)
+    env.pop("PYTHON312", None)
+    env["PYTHON_SEARCH_SYSTEM"] = "0"
+    home = Path(env["HOME"])
+
+    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--dry-run", "--skip-venvs"], env)
+    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
+    for minor in ("3.15", "3.14", "3.12"):
+        assert f"[dry-run] download standalone Python {minor}" in result.stderr
+    assert not (home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python").exists()
+    assert not (home / ".local" / "bin").exists()
+
+
+def test_install_downloads_missing_python_locally_without_touching_system_bin(
+    tmp_path: Path,
+) -> None:
+    env = _sandbox_env(tmp_path)
+    home = Path(env["HOME"])
+
+    tar_314 = _create_fake_python_tarball(tmp_path, "3.14")
+    tar_312 = _create_fake_python_tarball(tmp_path, "3.12")
+    release_json = tmp_path / "release.json"
+    release_json.write_text(
+        json.dumps(
+            {
+                "assets": [
+                    {"browser_download_url": tar_314.as_uri()},
+                    {"browser_download_url": tar_312.as_uri()},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    env["PYTHON_SEARCH_SYSTEM"] = "0"
+    env.pop("PYTHON314", None)
+    env.pop("PYTHON312", None)
+    env["PYTHON_STANDALONE_API_URL"] = release_json.as_uri()
+
+    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
+    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
+
+    py314_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.14" / "bin" / "python3.14"
+    py312_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.12" / "bin" / "python3.12"
+    assert py314_local.is_file() and os.access(py314_local, os.X_OK)
+    assert py312_local.is_file() and os.access(py312_local, os.X_OK)
+
+    # Ensure ~/.local/bin contains ONLY the app launcher and never shadows python/python3.
+    bin_entries = sorted(p.name for p in (home / ".local" / "bin").iterdir())
+    assert bin_entries == ["read-aloud-v2"]
+
+    # Second run must reuse the app-local Pythons without touching the API URL.
+    env["PYTHON_STANDALONE_API_URL"] = "file:///nonexistent/should-not-be-fetched.json"
+    rerun = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
+    assert rerun.returncode == 0, f"stderr:\n{rerun.stderr}\nstdout:\n{rerun.stdout}"
+
+
+def _create_fake_github_release_tarball(archive_dir: Path, tag: str) -> Path:
+    """Create a GitHub-style tag tarball (<repo>-<ver>/...) from the current repo files."""
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    archive_path = archive_dir / f"{tag}.tar.gz"
+    prefix = f"Read-Aloud-v-2-{tag.lstrip('v')}"
+    with tarfile.open(archive_path, "w:gz") as tf:
+        for item in ("src", "pyproject.toml", "poetry.lock", "poetry.toml", "scripts", "README.md"):
+            full = REPO_ROOT / item
+            if full.exists():
+                tf.add(full, arcname=f"{prefix}/{item}")
+    return archive_path
+
+
+def test_install_and_update_from_github_tags_and_already_up_to_date(tmp_path: Path) -> None:
+    env = _sandbox_env(tmp_path)
+    home = Path(env["HOME"])
+    gh_archives = tmp_path / "gh_tags"
+    _create_fake_github_release_tarball(gh_archives, "v0.1.0")
+    _create_fake_github_release_tarball(gh_archives, "v0.2.0")
+
+    tags_json = tmp_path / "tags.json"
+    tags_json.write_text(json.dumps([{"name": "v0.1.0"}, {"name": "v0.2.0"}]), encoding="utf-8")
+
+    env["GITHUB_API_URL"] = tags_json.as_uri()
+    env["GITHUB_ARCHIVE_BASE"] = gh_archives.as_uri()
+
+    # 1. Install pinned v0.1.0 directly from GitHub archive.
+    inst = _run_script(SCRIPTS_DIR / "install.sh", ["--version", "0.1.0", "--skip-venvs"], env)
+    assert inst.returncode == 0, f"stderr:\n{inst.stderr}\nstdout:\n{inst.stdout}"
+    opt_dir = home / ".local" / "opt" / "read-aloud-v2"
+    assert (opt_dir / "current").resolve() == (opt_dir / "releases" / "v0.1.0").resolve()
+
+    # 2. Update without --version picks latest GitHub tag (v0.2.0).
+    upd = _run_script(SCRIPTS_DIR / "update.sh", ["--skip-venvs"], env)
+    assert upd.returncode == 0, f"stderr:\n{upd.stderr}\nstdout:\n{upd.stdout}"
+    assert (opt_dir / "current").resolve() == (opt_dir / "releases" / "v0.2.0").resolve()
+
+    # 3. Second update skips with "Already up to date (v0.2.0)".
+    upd2 = _run_script(SCRIPTS_DIR / "update.sh", ["--skip-venvs"], env)
+    assert upd2.returncode == 0, f"stderr:\n{upd2.stderr}\nstdout:\n{upd2.stdout}"
+    assert "already up to date (v0.2.0)" in upd2.stdout.lower()
+
+
+def test_install_rejects_python_missing_ssl_and_downloads_standalone(tmp_path: Path) -> None:
+    env = _sandbox_env(tmp_path)
+    home = Path(env["HOME"])
+
+    broken_py314 = _make_mock_python(tmp_path / "broken", "3.14", fail_ssl=True)
+    tar_314 = _create_fake_python_tarball(tmp_path, "3.14")
+    release_json = tmp_path / "release.json"
+    release_json.write_text(
+        json.dumps({"assets": [{"browser_download_url": tar_314.as_uri()}]}),
+        encoding="utf-8",
+    )
+
+    env["PYTHON314"] = str(broken_py314)
+    env["PYTHON_SEARCH_SYSTEM"] = "0"
+    env["PYTHON_STANDALONE_API_URL"] = release_json.as_uri()
+
+    result = _run_script(SCRIPTS_DIR / "install.sh", ["--local", "--skip-venvs"], env)
+    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
+
+    py314_local = home / ".local" / "share" / "read-aloud-v2" / "runtimes" / "python" / "3.14" / "bin" / "python3.14"
+    assert py314_local.is_file() and os.access(py314_local, os.X_OK)

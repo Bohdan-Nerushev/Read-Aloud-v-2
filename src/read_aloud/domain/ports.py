@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -130,3 +130,24 @@ class MonitorPort(Protocol):
     ) -> RuntimeMetrics: ...
 
     def get_gpu_vram_used_mb(self) -> float: ...
+
+
+@runtime_checkable
+class ModelDownloaderPort(Protocol):
+    """Background downloader for verified local TTS model weights."""
+
+    def start_download(
+        self,
+        engine_id: str,
+        options: dict[str, Any],
+        *,
+        on_progress: Callable[[int, str], None],
+        on_finished: Callable[[Path], None],
+        on_failed: Callable[[str], None],
+    ) -> None: ...
+
+    def cancel_download(self, engine_id: str) -> None: ...
+
+    def cancel_all(self) -> None: ...
+
+    def is_downloading(self, engine_id: str) -> bool: ...

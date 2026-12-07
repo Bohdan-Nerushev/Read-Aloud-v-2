@@ -49,6 +49,7 @@ OPT_DIR="${OPT_DIR:-$HOME/.local/opt/${APP_NAME}}"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 LAUNCHER_PATH="${BIN_DIR}/${APP_NAME}"
 DESKTOP_PATH="${XDG_DATA_HOME}/applications/${APP_NAME}.desktop"
+ICON_PATH="${XDG_DATA_HOME}/icons/hicolor/512x512/apps/${APP_NAME}.png"
 
 check_not_running() {
   if [[ -e "$LOCK_FILE" ]]; then
@@ -82,8 +83,11 @@ main() {
     confirm_purge
   fi
 
-  log "Removing launcher, desktop entry, and application releases"
-  rm -f "$LAUNCHER_PATH" "$DESKTOP_PATH"
+  log "Removing launcher, desktop entry, icon, and application releases"
+  rm -f "$LAUNCHER_PATH" "$DESKTOP_PATH" "$ICON_PATH"
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "${XDG_DATA_HOME}/applications" 2>/dev/null || true
+  fi
   rm -rf "$OPT_DIR"
 
   if [[ "$MODE" == "purge" ]]; then
