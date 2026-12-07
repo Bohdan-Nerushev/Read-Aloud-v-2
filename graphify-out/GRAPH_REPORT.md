@@ -6,12 +6,12 @@
 - Unclassified: 7 file(s) not represented in the graph (top: (none) 5, .toml 1, .qss 1)
 
 ## Summary
-- 1486 nodes · 3627 edges · 89 communities (52 shown, 37 thin omitted)
-- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 579 edges (avg confidence: 0.9)
+- 1486 nodes · 3628 edges · 89 communities (52 shown, 37 thin omitted)
+- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 580 edges (avg confidence: 0.9)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `79462469`
+- Built from commit: `3a8dbc36`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -99,14 +99,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `Risks / Trade-offs` --references--> `RecoveryService`  [INFERRED]
   openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/application/recovery_service.py
-- `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager` --references--> `ChatterboxSettingsPanel`  [INFERRED]
-  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/ui/engine_panels/chatterbox_panel.py
 - `2. Domain Layer, Validation & Fixed TextChunker` --references--> `RuntimeMetrics`  [INFERRED]
   openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/domain/models.py
 - `Hexagonal Architecture Overview` --references--> `RuntimeMetrics`  [INFERRED]
   README.md → src/read_aloud/domain/models.py
 - `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager` --references--> `LocalModelMetricsDialog`  [INFERRED]
   openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/ui/dialogs/metrics_dialog.py
+- `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager` --references--> `ModelStatusPill`  [INFERRED]
+  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/ui/widgets/model_status_pill.py
 
 ## Import Cycles
 - None detected.
@@ -329,15 +329,15 @@ Nodes (4): TransientError, classify_edge_error(), _extract_http_status(), _extra
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Hexagonal Architecture Overview` connect `TtsPipeline` to `Read-Aloud v2`, `JobRepositoryPort`, `EngineSettingsRegistry`, `SqliteJobRepository`, `RuntimeMetrics`, `StorageError`, `EngineSnapshot`, `JobOrchestrator`, `FatalError`, `AppPresenter`, `SubprocessWorkerHost`, `EngineRegistry`, `subprocess`, `SingleGpuSlotLock`, `Job`, `TextChunker`, `QueueService`, `EventBus`, `Chunk`?**
-  _High betweenness centrality (0.064) - this node is a cross-community bridge._
+- **Why does `Chunk` connect `Chunk` to `JobRepositoryPort`, `SqliteJobRepository`, `StorageError`, `EngineSnapshot`, `main.py`, `pathlib`, `EdgePipeline`, `_FakeRepo`, `EngineRegistry`, `FatalError`, `TtsPipeline`, `ChatterboxPipeline`, `_FourthMockPlugin`, `_FourthMockPipeline`, `SingleGpuSlotLock`, `Job`, `_RecordingPlugin`, `collections_abc`, `TextChunker`, `edge/pipeline.py`, `chunker.py`, `EventBus`, `_FakeRepo`, `Path`?**
+  _High betweenness centrality (0.062) - this node is a cross-community bridge._
 - **Are the 14 inferred relationships involving `Job` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Job` has 14 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `Chunk` connect `Chunk` to `JobRepositoryPort`, `SqliteJobRepository`, `StorageError`, `EngineSnapshot`, `main.py`, `pathlib`, `EdgePipeline`, `_FakeRepo`, `EngineRegistry`, `FatalError`, `TtsPipeline`, `ChatterboxPipeline`, `_FourthMockPlugin`, `_FourthMockPipeline`, `SingleGpuSlotLock`, `Job`, `_RecordingPlugin`, `collections_abc`, `TextChunker`, `edge/pipeline.py`, `chunker.py`, `EventBus`, `_FakeRepo`, `Path`?**
+- **Why does `MainWindow` connect `MainWindow` to `Job`, `OomBanner`, `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager`, `RuntimeMetrics`, `test_main_window_layout_geometry_no_clipping_and_visual_regression`, `downloader.py`, `main.py`, `HybridWeightsWidget`, `build_container`, `EngineSettingsPanel`, `main_window.py`?**
   _High betweenness centrality (0.061) - this node is a cross-community bridge._
 - **Are the 24 inferred relationships involving `Chunk` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Chunk` has 24 INFERRED edges - model-reasoned connections that need verification._
