@@ -1,0 +1,124 @@
+"""Queue list widget with fixed 98px row hints, empty state, and crash-recovery banner."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from read_aloud.domain.models import Job
+from read_aloud.ui.widgets.job_card import JobCardWidget
+
+JOB_CARD_ITEM_SIZE = QSize(0, 98)
+
+
+class QueueListWidget(QWidget):
+    """Displays queued/active synthesis jobs, empty prompt, and recovery banner."""
+
+    pause_resume_requested = Signal(str)
+    cancel_requested = Signal(str)
+    move_up_requested = Signal(str)
+    move_down_requested = Signal(str)
+    retry_requested = Signal(str)
+    remove_requested = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._cards: dict[str, JobCardWidget] = {}
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(8)
+
+        # Crash-recovered inline banner (hidden by default)
+        self.recovery_banner = QFrame()
+        self.recovery_banner.setObjectName("crashRecoveredBanner")
+        banner_layout = QHBoxLayout(self.recovery_banner)
+        banner_layout.setContentsMargins(10, 6, 10, 6)
+        banner_layout.setSpacing(8)
+        self.recovery_label = QLabel("")
+        self.recovery_label.setWordWrap(True)
+        self.dismiss_recovery_btn = QPushButton("Dismiss")
+        self.dismiss_recovery_btn.setProperty("variant", "compact")
+        self.dismiss_recovery_btn.clicked.connect(self.recovery_banner.hide)
+        banner_layout.addWidget(self.recovery_label, 1)
+        banner_layout.addWidget(self.dismiss_recovery_btn)
+        self.recovery_banner.hide()
+        root.addWidget(self.recovery_banner)
+
+        # Empty queue prompt
+        self.empty_label = QLabel(
+            "Queue is empty. Select a TXT file and click Add to Queue to start synthesis."
+        )
+        self.empty_label.setProperty("role", "secondary")
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.setWordWrap(True)
+        root.addWidget(self.empty_label, 1)
+
+        # Queue QListWidget
+        self.list_widget = QListWidget()
+        self.list_widget.setObjectName("queueList")
+        self.list_widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list_widget.setSelectionMode(QListWidget.SelectionMode.NoSelection)
+        self.list_widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.list_widget.setSpacing(4)
+        self.list_widget.hide()
+        root.addWidget(self.list_widget, 1)
+
+    def show_crash_recovered_banner(self, recovered_count: int) -> None:
+        """Show inline banner when startup recovery paused interrupted jobs."""
+        if recovered_count <= 0:
+            self.recovery_banner.hide()
+            return
+        noun = "job was" if recovered_count == 1 else "jobs were"
+        self.recovery_label.setText(
+            f"Crash-recovered: {recovered_count} interrupted {noun} restored in Paused state. "
+            "Completed chunks are preserved."
+        )
+        self.recovery_banner.show()
+
+    def set_jobs(self, jobs: Sequence[Job]) -> None:
+        """Replace queue list contents with the given ordered jobs."""
+        self.list_widget.clear()
+        self._cards.clear()
+
+        if not jobs:
+            self.list_widget.hide()
+            self.empty_label.show()
+            return
+
+        self.empty_label.hide()
+        self.list_widget.show()
+        for job in jobs:
+            item = QListWidgetItem()
+            item.setSizeHint(JOB_CARD_ITEM_SIZE)
+            card = JobCardWidget(job)
+            card.pause_resume_requested.connect(self.pause_resume_requested)
+            card.cancel_requested.connect(self.cancel_requested)
+            card.move_up_requested.connect(self.move_up_requested)
+            card.move_down_requested.connect(self.move_down_requested)
+            card.retry_requested.connect(self.retry_requested)
+            card.remove_requested.connect(self.remove_requested)
+            self.list_widget.addItem(item)
+            self.list_widget.setItemWidget(item, card)
+            self._cards[job.id] = card
+
+    def update_job(self, job: Job) -> None:
+        """Update an existing job card in place if present."""
+        card = self._cards.get(job.id)
+        if card is not None:
+            card.update_job(job)
+
+    def card_for(self, job_id: str) -> JobCardWidget | None:
+        """Return the JobCardWidget for a given job_id, if present."""
+        return self._cards.get(job_id)
