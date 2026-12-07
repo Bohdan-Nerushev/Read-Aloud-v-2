@@ -1,0 +1,14 @@
+{
+  "openspec/config.yaml": {
+    "mtime": 1796634316.936929,
+    "seen": 1796634774.3705847,
+    "ast_hash": "e479208e3102b74c8af82e2d16e6e9e9",
+    "semantic_hash": ""
+  },
+  "pyproject.toml": {
+    "mtime": 1796634081.4011338,
+    "seen": 1796634774.3705912,
+    "ast_hash": "fa513dc88bc3d26d284a89dca7b22bd8",
+    "semantic_hash": ""
+  }
+}
