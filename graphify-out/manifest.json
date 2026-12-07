@@ -17,60 +17,6 @@
     "ast_hash": "aece1b4f7a755c7ec8ad29568b1f105e",
     "semantic_hash": ""
   },
-  "openspec/changes/read-aloud-v2-core-app/.openspec.yaml": {
-    "mtime": 1796645112.5881038,
-    "seen": 1796645112.8948703,
-    "ast_hash": "1f8eb7163a79ec669eda0c8d386fa18e",
-    "semantic_hash": ""
-  },
-  "openspec/changes/read-aloud-v2-core-app/design.md": {
-    "mtime": 1796645112.5882726,
-    "seen": 1796645112.894884,
-    "ast_hash": "8c3c3b45e0852a679f2edf079a9330a8",
-    "semantic_hash": ""
-  },
-  "openspec/changes/read-aloud-v2-core-app/proposal.md": {
-    "mtime": 1796645112.5882726,
-    "seen": 1796645112.8948855,
-    "ast_hash": "d89d89ee5d8189cedf2a05f01f68ae00",
-    "semantic_hash": ""
-  },
-  "openspec/changes/read-aloud-v2-core-app/specs/desktop-ui-studio/spec.md": {
-    "mtime": 1796645112.588596,
-    "seen": 1796645112.8948872,
-    "ast_hash": "f910cd6cbd41b5c4b780cfae7f72cc00",
-    "semantic_hash": ""
-  },
-  "openspec/changes/read-aloud-v2-core-app/specs/job-queue-persistence/spec.md": {
-    "mtime": 1796645112.5887377,
-    "seen": 1796645112.8948884,
-    "ast_hash": "71ef426e2a84f52340b907c00f141f67",
-    "semantic_hash": ""
-  },
-  "openspec/changes/read-aloud-v2-core-app/specs/linux-packaging-operations/spec.md": {
-    "mtime": 1796645112.5887377,
-    "seen": 1796645112.8948898,
-    "ast_hash": "92bb62fff862aab531798c1d7af534a6",
-    "semantic_hash": ""
-  },
-  "openspec/changes/read-aloud-v2-core-app/specs/text-import-chunking/spec.md": {
-    "mtime": 1796645112.5887377,
-    "seen": 1796645112.8948913,
-    "ast_hash": "bd1ac2774da4382090ce46fdca785b7f",
-    "semantic_hash": ""
-  },
-  "openspec/changes/read-aloud-v2-core-app/specs/tts-engine-pipelines/spec.md": {
-    "mtime": 1796645112.5887377,
-    "seen": 1796645112.8948925,
-    "ast_hash": "10c9e55a07e667f3e186ff7b6034624f",
-    "semantic_hash": ""
-  },
-  "openspec/changes/read-aloud-v2-core-app/tasks.md": {
-    "mtime": 1796652189.4916549,
-    "seen": 1796652195.4592373,
-    "ast_hash": "71c32e1856d8b200f2812eab29ce52f5",
-    "semantic_hash": ""
-  },
   "src/read_aloud/__init__.py": {
     "mtime": 1796650730.8489106,
     "seen": 1796651022.3965993,
@@ -735,6 +681,90 @@
     "mtime": 1796678212.898526,
     "seen": 1796678278.762508,
     "ast_hash": "5b4b3398d7adf3b4be96816a0485d915",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/.openspec.yaml": {
+    "mtime": 1796645112.5881038,
+    "seen": 1796680293.171081,
+    "ast_hash": "1f8eb7163a79ec669eda0c8d386fa18e",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/design.md": {
+    "mtime": 1796645112.5882726,
+    "seen": 1796680293.171234,
+    "ast_hash": "8c3c3b45e0852a679f2edf079a9330a8",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/proposal.md": {
+    "mtime": 1796645112.5882726,
+    "seen": 1796680293.1712356,
+    "ast_hash": "d89d89ee5d8189cedf2a05f01f68ae00",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/specs/desktop-ui-studio/spec.md": {
+    "mtime": 1796645112.588596,
+    "seen": 1796680293.1712372,
+    "ast_hash": "f910cd6cbd41b5c4b780cfae7f72cc00",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/specs/job-queue-persistence/spec.md": {
+    "mtime": 1796645112.5887377,
+    "seen": 1796680293.1712387,
+    "ast_hash": "71ef426e2a84f52340b907c00f141f67",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/specs/linux-packaging-operations/spec.md": {
+    "mtime": 1796645112.5887377,
+    "seen": 1796680293.1712399,
+    "ast_hash": "92bb62fff862aab531798c1d7af534a6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/specs/text-import-chunking/spec.md": {
+    "mtime": 1796645112.5887377,
+    "seen": 1796680293.1712413,
+    "ast_hash": "bd1ac2774da4382090ce46fdca785b7f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/specs/tts-engine-pipelines/spec.md": {
+    "mtime": 1796645112.5887377,
+    "seen": 1796680293.1712422,
+    "ast_hash": "10c9e55a07e667f3e186ff7b6034624f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/tasks.md": {
+    "mtime": 1796652189.4916549,
+    "seen": 1796680293.1712434,
+    "ast_hash": "71c32e1856d8b200f2812eab29ce52f5",
+    "semantic_hash": ""
+  },
+  "openspec/specs/desktop-ui-studio/spec.md": {
+    "mtime": 1796680262.7175093,
+    "seen": 1796680293.1712446,
+    "ast_hash": "b73ac879491aeb2244db6ffafc6e06f6",
+    "semantic_hash": ""
+  },
+  "openspec/specs/job-queue-persistence/spec.md": {
+    "mtime": 1796680262.7655094,
+    "seen": 1796680293.1712458,
+    "ast_hash": "f570741995e3255d15fec086ba181ea5",
+    "semantic_hash": ""
+  },
+  "openspec/specs/linux-packaging-operations/spec.md": {
+    "mtime": 1796680262.8115091,
+    "seen": 1796680293.1712468,
+    "ast_hash": "a37e8ceeccddd5565ef0a4212a49983a",
+    "semantic_hash": ""
+  },
+  "openspec/specs/text-import-chunking/spec.md": {
+    "mtime": 1796680262.855509,
+    "seen": 1796680293.1712482,
+    "ast_hash": "781ba24fc56a7af0f0c081f8492f41a6",
+    "semantic_hash": ""
+  },
+  "openspec/specs/tts-engine-pipelines/spec.md": {
+    "mtime": 1796680262.902509,
+    "seen": 1796680293.1712492,
+    "ast_hash": "9ed29586aa3dd9bb87eb70bc6553df1c",
     "semantic_hash": ""
   }
 }
