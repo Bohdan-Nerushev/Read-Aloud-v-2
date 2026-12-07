@@ -154,10 +154,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         from PySide6.QtWidgets import QApplication
 
-        from read_aloud.ui.engine_panels.chatterbox_panel import ChatterboxSettingsPanel
-        from read_aloud.ui.engine_panels.edge_panel import EdgeSettingsPanel
-        from read_aloud.ui.engine_panels.piper_panel import PiperSettingsPanel
-        from read_aloud.ui.engine_panels.registry import EngineSettingsRegistry
+        from read_aloud.ui.engine_panels.registry import create_default_registry
         from read_aloud.ui.main_window import MainWindow, get_app_icon
         from read_aloud.ui.presenter import AppPresenter
 
@@ -168,11 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             app.setWindowIcon(app_icon)
 
         container = build_container(paths=paths, register_shutdown_hooks=True)
-
-        ui_registry = EngineSettingsRegistry()
-        ui_registry.register(PiperSettingsPanel)
-        ui_registry.register(ChatterboxSettingsPanel)
-        ui_registry.register(EdgeSettingsPanel)
+        ui_registry = create_default_registry()
 
         presenter = AppPresenter(
             event_bus=container.event_bus,

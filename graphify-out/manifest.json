@@ -294,8 +294,8 @@
     "semantic_hash": ""
   },
   "scripts/install.sh": {
-    "mtime": 1796662635.631902,
-    "seen": 1796662644.69487,
+    "mtime": 1796662659.6906972,
+    "seen": 1796662767.877074,
     "ast_hash": "a511cb989219e7ab1a9d49d66e14a913",
     "semantic_hash": ""
   },
@@ -552,9 +552,9 @@
     "semantic_hash": ""
   },
   "tests/ui/test_main_window_headless.py": {
-    "mtime": 1796651645.1049876,
-    "seen": 1796651646.6123981,
-    "ast_hash": "c8502ecf361af66a712f732d36009f23",
+    "mtime": 1796663189.164506,
+    "seen": 1796663209.1387973,
+    "ast_hash": "7a71e572275f4b4c262dba549393f39c",
     "semantic_hash": ""
   },
   "tests/ui/test_widgets_and_theme.py": {
@@ -570,8 +570,8 @@
     "semantic_hash": ""
   },
   "tests/unit/test_lifecycle_scripts.py": {
-    "mtime": 1796662592.4700031,
-    "seen": 1796662605.836499,
+    "mtime": 1796662659.7738452,
+    "seen": 1796662767.8771405,
     "ast_hash": "7aa1b535f394386f2be195d5031358b9",
     "semantic_hash": ""
   },
@@ -624,9 +624,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/main.py": {
-    "mtime": 1796659036.232839,
-    "seen": 1796659062.662989,
-    "ast_hash": "059e6597062cca38c675c5b0253494e7",
+    "mtime": 1796663129.389348,
+    "seen": 1796663209.1387768,
+    "ast_hash": "7dca336f18280f6f85f880c466f7d8df",
     "semantic_hash": ""
   },
   "tests/e2e/test_e2e_workflows.py": {

@@ -248,3 +248,37 @@ def test_ui_event_loop_jitter_under_50ms_during_background_queued_updates(qtbot)
     )
     assert max_jitter_ms < 50.0, f"Event loop jitter too high: {max_jitter_ms:.2f} ms"
     assert window.model_status_pill.is_active
+
+
+def test_main_entrypoint_bootstraps_window_cleanly(tmp_path: Path) -> None:
+    """Verify read_aloud.main.main() wires UI registry, presenter, and MainWindow without error."""
+    import os
+    import subprocess
+    import sys
+
+    env = os.environ.copy()
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    env["XDG_CONFIG_HOME"] = str(tmp_path / "config")
+    env["XDG_STATE_HOME"] = str(tmp_path / "state")
+    env["XDG_DATA_HOME"] = str(tmp_path / "data")
+    env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
+    env["XDG_RUNTIME_DIR"] = str(tmp_path / "runtime")
+    (tmp_path / "runtime").mkdir(parents=True, exist_ok=True)
+
+    code = (
+        "from PySide6.QtCore import QTimer; "
+        "from PySide6.QtWidgets import QApplication; "
+        "import read_aloud.main as app_main; "
+        "orig_exec = QApplication.exec; "
+        "QApplication.exec = staticmethod(lambda: (QTimer.singleShot(50, QApplication.quit), orig_exec())[1]); "
+        "raise SystemExit(app_main.main([]))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
