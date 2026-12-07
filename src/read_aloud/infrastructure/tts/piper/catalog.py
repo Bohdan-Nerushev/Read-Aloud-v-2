@@ -123,9 +123,9 @@ _VOICE_TO_LANG: Final[dict[str, str]] = {
 
 
 def format_piper_voice_label(lang_code: str, voice_id: str) -> str:
-    """Format a Piper voice item as '<Language>-(<voice>)'."""
-    lang_name = PIPER_LANGUAGE_NAMES.get(lang_code, lang_code)
-    return f"{lang_name}-({voice_id})"
+    """Format a Piper voice item label."""
+    del lang_code
+    return voice_id.strip()
 
 
 def language_for_piper_voice(voice_id: str) -> str | None:

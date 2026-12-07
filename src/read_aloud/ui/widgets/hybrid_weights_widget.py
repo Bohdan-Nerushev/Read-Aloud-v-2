@@ -74,6 +74,25 @@ class HybridWeightsWidget(QWidget):
         self.status_indicator.setFixedWidth(22)
         self.status_indicator.setProperty("role", "secondary")
 
+        self._idle_spacer = QWidget()
+        self._idle_spacer.setObjectName("weightsIdleSpacer")
+        self._idle_spacer.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Preferred,
+        )
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setObjectName("downloadProgressBar")
+        self.progress_bar.setProperty("barVariant", "info")
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setFixedHeight(14)
+        self.progress_bar.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
+        self.progress_bar.hide()
+
         self.download_button = QPushButton("Download Weights")
         self.download_button.setProperty("variant", "compact")
         self.delete_button = QPushButton("Delete Weights")
@@ -84,20 +103,12 @@ class HybridWeightsWidget(QWidget):
         self.cancel_download_button.hide()
 
         top_row.addWidget(self.status_indicator, 0)
-        top_row.addStretch(1)
+        top_row.addWidget(self._idle_spacer, 1)
+        top_row.addWidget(self.progress_bar, 1, Qt.AlignmentFlag.AlignVCenter)
         top_row.addWidget(self.download_button, 0)
         top_row.addWidget(self.delete_button, 0)
         top_row.addWidget(self.cancel_download_button, 0)
         root.addLayout(top_row)
-
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setObjectName("downloadProgressBar")
-        self.progress_bar.setProperty("barVariant", "info")
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setFixedHeight(14)
-        self.progress_bar.hide()
-        root.addWidget(self.progress_bar)
 
         self.status_label = ElidedLabel("")
         self.status_label.setProperty("role", "secondary")
@@ -197,16 +208,25 @@ class HybridWeightsWidget(QWidget):
 
     def _sync_action_buttons(self) -> None:
         if self._is_downloading:
+            self.status_indicator.hide()
+            self._idle_spacer.hide()
+            self.progress_bar.show()
             self.delete_button.hide()
             self.download_button.hide()
             self.cancel_download_button.show()
             self.cancel_download_button.setEnabled(True)
         elif self._is_valid:
+            self.status_indicator.show()
+            self._idle_spacer.show()
+            self.progress_bar.hide()
             self.cancel_download_button.hide()
             self.download_button.hide()
             self.delete_button.show()
             self.delete_button.setEnabled(True)
         else:
+            self.status_indicator.show()
+            self._idle_spacer.show()
+            self.progress_bar.hide()
             self.cancel_download_button.hide()
             self.delete_button.hide()
             self.download_button.show()

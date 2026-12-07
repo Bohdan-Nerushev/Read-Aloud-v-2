@@ -70,6 +70,7 @@ QFrame#inspectorPane QFrame#engineSettingsCard {
 QFrame#inspectorPane QFrame#engineSettingsCard QStackedWidget,
 QFrame#inspectorPane QFrame#engineSettingsCard QStackedWidget > QWidget,
 QFrame#inspectorPane QFrame#engineSettingsCard QWidget#hybridWeightsWidget,
+QFrame#inspectorPane QFrame#engineSettingsCard QWidget#weightsIdleSpacer,
 QFrame#inspectorPane QFrame#engineSettingsCard QWidget#fieldRow {
     background-color: transparent;
     border: none;
@@ -358,6 +359,17 @@ QPushButton[variant="compact"] {
     font-size: 12px;
 }
 
+QPushButton#cardCancelBtn {
+    padding: 0px;
+    min-width: 28px;
+    max-width: 28px;
+    min-height: 24px;
+    max-height: 24px;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 4px;
+}
+
 /* Model Status Pill */
 QPushButton#modelStatusPill {
     border-radius: 12px;
@@ -489,11 +501,23 @@ QLabel#statusBadge[status="FAILED"] {
     color: #EF4444;
 }
 
-/* Metrics Sub-panels */
+/* Metrics Sub-panels & Logs Viewer */
 QFrame#metricsCard {
     background-color: #252A32;
     border: 1px solid #323843;
     border-radius: 4px;
+}
+
+QPlainTextEdit#logsViewer {
+    background-color: #141619;
+    color: #EDF0F5;
+    border: 1px solid #323843;
+    border-radius: 4px;
+    padding: 8px;
+    font-family: "DejaVu Sans Mono", "Noto Mono", monospace;
+    font-size: 12px;
+    selection-background-color: #E5A00D;
+    selection-color: #141619;
 }
 
 /* Scrollbars */

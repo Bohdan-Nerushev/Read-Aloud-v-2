@@ -27,14 +27,12 @@ class QueueListWidget(QWidget):
 
     pause_resume_requested = Signal(str)
     cancel_requested = Signal(str)
-    move_up_requested = Signal(str)
-    move_down_requested = Signal(str)
     retry_requested = Signal(str)
-    remove_requested = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._cards: dict[str, JobCardWidget] = {}
+        self._eta_map: dict[str, str] = {}
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -105,10 +103,9 @@ class QueueListWidget(QWidget):
             card = JobCardWidget(job)
             card.pause_resume_requested.connect(self.pause_resume_requested)
             card.cancel_requested.connect(self.cancel_requested)
-            card.move_up_requested.connect(self.move_up_requested)
-            card.move_down_requested.connect(self.move_down_requested)
             card.retry_requested.connect(self.retry_requested)
-            card.remove_requested.connect(self.remove_requested)
+            if job.id in self._eta_map:
+                card.set_eta_text(self._eta_map[job.id])
             self.list_widget.addItem(item)
             self.list_widget.setItemWidget(item, card)
             self._cards[job.id] = card
@@ -118,6 +115,19 @@ class QueueListWidget(QWidget):
         card = self._cards.get(job.id)
         if card is not None:
             card.update_job(job)
+
+    def set_job_eta(self, job_id: str, eta_text: str) -> None:
+        """Update the ETA label for a single job card."""
+        self._eta_map[job_id] = eta_text
+        card = self._cards.get(job_id)
+        if card is not None:
+            card.set_eta_text(eta_text)
+
+    def update_etas(self, eta_map: dict[str, str]) -> None:
+        """Apply a mapping of job_id -> formatted ETA string across all visible cards."""
+        self._eta_map = dict(eta_map)
+        for job_id, card in self._cards.items():
+            card.set_eta_text(self._eta_map.get(job_id, ""))
 
     def card_for(self, job_id: str) -> JobCardWidget | None:
         """Return the JobCardWidget for a given job_id, if present."""

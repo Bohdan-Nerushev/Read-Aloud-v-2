@@ -9,6 +9,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
+from read_aloud.application.eta import EtaEstimator, format_eta, resolve_job_device_bucket
 from read_aloud.domain.configs import ExportConfig, ExportFormat
 from read_aloud.domain.models import (
     EngineSnapshot,
@@ -17,6 +18,9 @@ from read_aloud.domain.models import (
     RuntimeMetrics,
     SystemResources,
 )
+from read_aloud.infrastructure.xdg import XdgPaths
+
+_TERMINAL_STATUSES = frozenset({JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.FAILED})
 
 
 class AppPresenter(QObject):
@@ -28,6 +32,7 @@ class AppPresenter(QObject):
 
     jobs_updated = Signal(object)  # list[Job]
     job_updated = Signal(object)  # Job
+    etas_updated = Signal(object, str)  # (dict[str, str], total_eta_text)
     metrics_updated = Signal(object)  # RuntimeMetrics
     system_resources_updated = Signal(object)  # SystemResources
     oom_occurred = Signal(str, str)  # (job_id, message)
@@ -50,6 +55,8 @@ class AppPresenter(QObject):
         reorder_use_case: Any | None = None,
         model_downloader: Any | None = None,
         monitor: Any | None = None,
+        log_file: Path | None = None,
+        eta_estimator: Any | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -62,6 +69,10 @@ class AppPresenter(QObject):
         self._reorder_use_case = reorder_use_case
         self._model_downloader = model_downloader
         self._monitor = monitor
+        self._log_file: Path = (
+            Path(log_file) if log_file is not None else XdgPaths.resolve().log_file
+        )
+        self._eta_estimator: Any = eta_estimator if eta_estimator is not None else EtaEstimator()
         self._jobs: list[Job] = []
         self._latest_metrics = RuntimeMetrics()
         self._latest_system_resources = SystemResources()
@@ -70,6 +81,10 @@ class AppPresenter(QObject):
 
         if self._event_bus is not None:
             self._wire_event_bus(self._event_bus)
+
+    @property
+    def log_file(self) -> Path:
+        return self._log_file
 
     @property
     def jobs(self) -> list[Job]:
@@ -158,9 +173,40 @@ class AppPresenter(QObject):
 
     # --- Thread-safe emitters ---
 
+    def _emit_etas(self) -> None:
+        eta_map: dict[str, str] = {}
+        for job in self._jobs:
+            if job.status in _TERMINAL_STATUSES:
+                self._eta_estimator.clear_job(job.id)
+                eta_map[job.id] = ""
+                continue
+            if job.status == JobStatus.PAUSED:
+                self._eta_estimator.mark_paused(job.id)
+            elif job.status == JobStatus.RUNNING:
+                self._eta_estimator.record_progress(
+                    job.id,
+                    job.engine_snapshot.engine_id,
+                    resolve_job_device_bucket(job),
+                    job.completed_chunks,
+                    job.total_chunks,
+                )
+            sec = self._eta_estimator.estimate_job_eta_sec(job)
+            formatted = format_eta(sec)
+            eta_map[job.id] = f"ETA {formatted}" if formatted else ""
+
+        total_sec = self._eta_estimator.estimate_queue_eta_sec(self._jobs)
+        total_formatted = format_eta(total_sec)
+        total_text = f"Est. {total_formatted}" if total_formatted else ""
+        self.etas_updated.emit(eta_map, total_text)
+
+    def _wake_orchestrator(self) -> None:
+        if self._orchestrator is not None:
+            getattr(self._orchestrator, "wake", lambda: None)()
+
     def emit_jobs_updated(self, jobs: Sequence[Job]) -> None:
         self._jobs = list(jobs)
         self.jobs_updated.emit(list(self._jobs))
+        self._emit_etas()
 
     def emit_job_updated(self, job: Job) -> None:
         replaced = False
@@ -172,6 +218,7 @@ class AppPresenter(QObject):
         if not replaced:
             self._jobs.append(job)
         self.job_updated.emit(job)
+        self._emit_etas()
 
     def emit_metrics(self, metrics: RuntimeMetrics) -> None:
         self._latest_metrics = metrics
@@ -179,7 +226,10 @@ class AppPresenter(QObject):
 
     def emit_system_resources(self, resources: SystemResources) -> None:
         self._latest_system_resources = resources
-        self.system_resources_updated.emit(resources)
+        try:
+            self.system_resources_updated.emit(resources)
+        except RuntimeError:
+            return
 
     def request_system_resources(self) -> None:
         """Sample host CPU/RAM/GPU/Disk telemetry on a background thread without blocking UI."""
@@ -258,6 +308,7 @@ class AppPresenter(QObject):
             if chunks is not None:
                 kwargs["chunks"] = chunks
             job = fn(**kwargs)
+            self._wake_orchestrator()
             self.refresh_jobs()
             return job
 
@@ -274,34 +325,49 @@ class AppPresenter(QObject):
             queue_order=len(self._jobs),
         )
         self._jobs.append(job)
-        self.jobs_updated.emit(list(self._jobs))
+        self._wake_orchestrator()
+        self.emit_jobs_updated(self._jobs)
         return job
 
     def pause_resume_job(self, job_id: str) -> None:
         job = self._find_job(job_id)
+        was_paused = job is not None and job.status == JobStatus.PAUSED
         if self._orchestrator is not None:
-            if job and job.status == JobStatus.PAUSED and hasattr(self._orchestrator, "resume_job"):
+            if was_paused and hasattr(self._orchestrator, "resume_job"):
                 self._orchestrator.resume_job(job_id)
+                self._wake_orchestrator()
             elif hasattr(self._orchestrator, "pause_job"):
                 self._orchestrator.pause_job(job_id)
+                self._eta_estimator.mark_paused(job_id)
             self.refresh_jobs()
             return
         if self._control_use_case is not None:
             if hasattr(self._control_use_case, "toggle_pause"):
                 self._control_use_case.toggle_pause(job_id)
-            elif job and job.status == JobStatus.PAUSED and hasattr(self._control_use_case, "resume_job"):
+            elif was_paused and hasattr(self._control_use_case, "resume_job"):
                 self._control_use_case.resume_job(job_id)
             elif hasattr(self._control_use_case, "pause_job"):
                 self._control_use_case.pause_job(job_id)
+            if was_paused:
+                self._wake_orchestrator()
+            else:
+                self._eta_estimator.mark_paused(job_id)
             self.refresh_jobs()
             return
         if job is not None:
-            job.status = JobStatus.QUEUED if job.status == JobStatus.PAUSED else JobStatus.PAUSED
-            self.job_updated.emit(job)
+            job.status = JobStatus.QUEUED if was_paused else JobStatus.PAUSED
+            if not was_paused:
+                self._eta_estimator.mark_paused(job_id)
+            self.emit_job_updated(job)
 
     def cancel_job(self, job_id: str) -> None:
+        job = self._find_job(job_id)
+        self._eta_estimator.clear_job(job_id)
+        if job is not None and job.status in _TERMINAL_STATUSES:
+            self.remove_job(job_id)
+            return
         if self._orchestrator is not None and hasattr(self._orchestrator, "cancel_job"):
-            self._orchestrator.cancel_job(job_id)
+            self._orchestrator.cancel_job(job_id, delete_record=True)
             self.refresh_jobs()
             return
         if self._control_use_case is not None:
@@ -312,7 +378,7 @@ class AppPresenter(QObject):
             self.refresh_jobs()
             return
         self._jobs = [j for j in self._jobs if j.id != job_id]
-        self.jobs_updated.emit(list(self._jobs))
+        self.emit_jobs_updated(self._jobs)
 
     def move_job(self, job_id: str, delta: int) -> None:
         idx = next((i for i, j in enumerate(self._jobs) if j.id == job_id), None)
@@ -326,25 +392,29 @@ class AppPresenter(QObject):
         if self._reorder_use_case is not None:
             fn = getattr(self._reorder_use_case, "execute", self._reorder_use_case)
             fn(ordered_ids)
-        self.jobs_updated.emit(list(self._jobs))
+        self.emit_jobs_updated(self._jobs)
 
     def retry_job(self, job_id: str) -> None:
         if self._control_use_case is not None:
             if hasattr(self._control_use_case, "retry_job"):
                 self._control_use_case.retry_job(job_id)
+                self._wake_orchestrator()
                 self.refresh_jobs()
                 return
             if hasattr(self._control_use_case, "retry"):
                 self._control_use_case.retry(job_id)
+                self._wake_orchestrator()
                 self.refresh_jobs()
                 return
         job = self._find_job(job_id)
         if job is not None:
             job.status = JobStatus.QUEUED
             job.error_message = None
-            self.job_updated.emit(job)
+            self._wake_orchestrator()
+            self.emit_job_updated(job)
 
     def remove_job(self, job_id: str) -> None:
+        self._eta_estimator.clear_job(job_id)
         if self._control_use_case is not None:
             if hasattr(self._control_use_case, "remove_job"):
                 self._control_use_case.remove_job(job_id)
@@ -355,7 +425,7 @@ class AppPresenter(QObject):
                 self.refresh_jobs()
                 return
         self._jobs = [j for j in self._jobs if j.id != job_id]
-        self.jobs_updated.emit(list(self._jobs))
+        self.emit_jobs_updated(self._jobs)
 
     def toggle_pause_all(self, paused: bool) -> None:
         if self._orchestrator is not None:
@@ -363,14 +433,18 @@ class AppPresenter(QObject):
                 self._orchestrator.pause_all()
             elif not paused and hasattr(self._orchestrator, "resume_all"):
                 self._orchestrator.resume_all()
+                self._wake_orchestrator()
             self.refresh_jobs()
             return
         for job in self._jobs:
             if paused and job.status in {JobStatus.QUEUED, JobStatus.RUNNING}:
                 job.status = JobStatus.PAUSED
+                self._eta_estimator.mark_paused(job.id)
             elif not paused and job.status == JobStatus.PAUSED:
                 job.status = JobStatus.QUEUED
-        self.jobs_updated.emit(list(self._jobs))
+        if not paused:
+            self._wake_orchestrator()
+        self.emit_jobs_updated(self._jobs)
 
     def unload_local_model(self) -> None:
         if self._orchestrator is not None and hasattr(self._orchestrator, "unload_active_engine"):
@@ -378,8 +452,10 @@ class AppPresenter(QObject):
         self.emit_metrics(RuntimeMetrics(status="not_active"))
 
     def retry_job_on_cpu(self, job_id: str) -> None:
+        self._eta_estimator.clear_job(job_id)
         if self._orchestrator is not None and hasattr(self._orchestrator, "retry_on_cpu"):
             self._orchestrator.retry_on_cpu(job_id)
+            self._wake_orchestrator()
             self.refresh_jobs()
             return
         job = self._find_job(job_id)
@@ -393,7 +469,8 @@ class AppPresenter(QObject):
             )
             job.status = JobStatus.QUEUED
             job.error_message = None
-            self.job_updated.emit(job)
+            self._wake_orchestrator()
+            self.emit_job_updated(job)
 
     def models_dir(self) -> Path | None:
         if self._model_downloader is None:

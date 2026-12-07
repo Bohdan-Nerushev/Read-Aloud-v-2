@@ -27,6 +27,7 @@ from read_aloud.domain.configs import ExportFormat
 from read_aloud.domain.models import EngineSnapshot, Job, JobStatus, RuntimeMetrics, SystemResources
 from read_aloud.ui.dialogs.cancel_dialog import CancelJobDialog
 from read_aloud.ui.dialogs.delete_weights_dialog import DeleteWeightsDialog
+from read_aloud.ui.dialogs.logs_dialog import LogsDialog
 from read_aloud.ui.dialogs.metrics_dialog import LocalModelMetricsDialog
 from read_aloud.ui.dialogs.requirements_dialog import EngineRequirementsDialog
 from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
@@ -54,6 +55,7 @@ _ACTIVE_PAUSE_STATUSES = frozenset(
         JobStatus.CANCELLING,
     }
 )
+_TERMINAL_STATUSES = frozenset({JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.FAILED})
 
 
 def get_app_icon() -> QIcon:
@@ -85,9 +87,11 @@ class MainWindow(QMainWindow):
         self._selected_source_path: Path | None = None
         self._output_dir: Path = Path("final")
         self._global_paused = False
+        self._total_eta_text = ""
         self._panels: dict[str, EngineSettingsPanel] = {}
         self._metrics_dialog: LocalModelMetricsDialog | None = None
         self._requirements_dialog: EngineRequirementsDialog | None = None
+        self._logs_dialog: LogsDialog | None = None
 
         self._build_ui()
         self._populate_engine_panels()
@@ -113,11 +117,13 @@ class MainWindow(QMainWindow):
         self.global_pause_btn = QPushButton("Pause All")
         self.global_pause_btn.setProperty("variant", "paused")
         self.global_pause_btn.hide()
+        self.logs_btn = QPushButton("Logs")
         self.model_status_pill = ModelStatusPill()
 
         header_layout.addWidget(title)
         header_layout.addStretch(1)
         header_layout.addWidget(self.global_pause_btn)
+        header_layout.addWidget(self.logs_btn)
         header_layout.addWidget(self.model_status_pill)
         root.addWidget(self.header_bar)
 
@@ -348,15 +354,13 @@ class MainWindow(QMainWindow):
         self.engine_info_btn.clicked.connect(self.open_requirements_dialog)
         self.add_to_queue_btn.clicked.connect(self._on_add_to_queue)
         self.global_pause_btn.clicked.connect(self._on_toggle_pause_all)
+        self.logs_btn.clicked.connect(self.open_logs_dialog)
         self.model_status_pill.clicked.connect(self.open_metrics_dialog)
 
         # Queue & OOM banner actions
         self.queue_list.pause_resume_requested.connect(self.presenter.pause_resume_job)
         self.queue_list.cancel_requested.connect(self._on_cancel_job_requested)
-        self.queue_list.move_up_requested.connect(lambda jid: self.presenter.move_job(jid, -1))
-        self.queue_list.move_down_requested.connect(lambda jid: self.presenter.move_job(jid, 1))
         self.queue_list.retry_requested.connect(self.presenter.retry_job)
-        self.queue_list.remove_requested.connect(self.presenter.remove_job)
 
         self.oom_banner.retry_cpu_requested.connect(self._on_oom_retry_cpu)
         self.oom_banner.switch_engine_requested.connect(self._on_oom_switch_engine)
@@ -365,6 +369,7 @@ class MainWindow(QMainWindow):
         queued = Qt.ConnectionType.QueuedConnection
         self.presenter.jobs_updated.connect(self._on_jobs_updated, queued)
         self.presenter.job_updated.connect(self._on_job_updated, queued)
+        self.presenter.etas_updated.connect(self._on_etas_updated, queued)
         self.presenter.metrics_updated.connect(self._on_metrics_updated, queued)
         self.presenter.system_resources_updated.connect(
             self._on_system_resources_updated, queued
@@ -383,7 +388,8 @@ class MainWindow(QMainWindow):
         self.setTabOrder(self.format_combo, self.engine_combo)
         self.setTabOrder(self.engine_combo, self.add_to_queue_btn)
         self.setTabOrder(self.add_to_queue_btn, self.global_pause_btn)
-        self.setTabOrder(self.global_pause_btn, self.model_status_pill)
+        self.setTabOrder(self.global_pause_btn, self.logs_btn)
+        self.setTabOrder(self.logs_btn, self.model_status_pill)
 
     # --- Public helpers ---
 
@@ -466,6 +472,18 @@ class MainWindow(QMainWindow):
         self._bring_dialog_to_front(dialog)
         return dialog
 
+    def open_logs_dialog(self) -> LogsDialog:
+        if self._logs_dialog is not None:
+            self._logs_dialog.refresh()
+            self._bring_dialog_to_front(self._logs_dialog)
+            return self._logs_dialog
+
+        dialog = LogsDialog(self.presenter.log_file, parent=self)
+        self._logs_dialog = dialog
+        dialog.finished.connect(self._on_logs_dialog_closed)
+        self._bring_dialog_to_front(dialog)
+        return dialog
+
     def _sync_engine_controls(self) -> None:
         panel = self.current_engine_panel()
         is_local = bool(getattr(panel, "is_local", False))
@@ -488,6 +506,9 @@ class MainWindow(QMainWindow):
 
     def _on_requirements_dialog_closed(self) -> None:
         self._requirements_dialog = None
+
+    def _on_logs_dialog_closed(self) -> None:
+        self._logs_dialog = None
 
     def _on_select_txt(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(
@@ -553,6 +574,10 @@ class MainWindow(QMainWindow):
         self.presenter.toggle_pause_all(self._global_paused)
 
     def _on_cancel_job_requested(self, job_id: str) -> None:
+        job = next((j for j in self.presenter.jobs if j.id == job_id), None)
+        if job is not None and job.status in _TERMINAL_STATUSES:
+            self.presenter.cancel_job(job_id)
+            return
         card = self.queue_list.card_for(job_id)
         title = card.title_label.full_text() if card is not None else job_id
         dialog = CancelJobDialog(title, parent=self)
@@ -571,15 +596,27 @@ class MainWindow(QMainWindow):
             self.select_engine("piper")
         self.engine_combo.setFocus()
 
+    def _update_queue_count_label(self, count: int) -> None:
+        base = f"{count} {'job' if count == 1 else 'jobs'}"
+        if count > 0 and self._total_eta_text:
+            self.queue_count_label.setText(f"{base} · {self._total_eta_text}")
+        else:
+            self.queue_count_label.setText(base)
+
     def _on_jobs_updated(self, jobs: list[Job]) -> None:
         self.queue_list.set_jobs(jobs)
-        count = len(jobs)
-        self.queue_count_label.setText(f"{count} {'job' if count == 1 else 'jobs'}")
+        self._update_queue_count_label(len(jobs))
         self._sync_pause_all_visibility(jobs)
 
     def _on_job_updated(self, job: Job) -> None:
         self.queue_list.update_job(job)
         self._sync_pause_all_visibility(self.presenter.jobs)
+
+    def _on_etas_updated(self, eta_map: object, total_eta_text: str) -> None:
+        self._total_eta_text = total_eta_text
+        if isinstance(eta_map, dict):
+            self.queue_list.update_etas(eta_map)
+        self._update_queue_count_label(len(self.presenter.jobs))
 
     def _on_metrics_updated(self, metrics: RuntimeMetrics) -> None:
         self.model_status_pill.update_metrics(metrics)

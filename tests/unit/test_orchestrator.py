@@ -355,3 +355,338 @@ def test_manual_unload_and_oom_pause_event(tmp_path: Path) -> None:
     assert metrics.status == "not_active"
     assert metrics.ram_rss_mb == 0.0
     assert metrics.vram_used_mb == 0.0
+
+
+def test_background_runner_auto_starts_on_enqueue_and_wake(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    from read_aloud.application.event_bus import EventBus
+
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    bus = EventBus()
+    done_event = threading.Event()
+
+    def _on_completed(_topic: str, payload: Any) -> None:
+        if payload.get("job_id") == "job-bg":
+            done_event.set()
+
+    bus.subscribe("job_completed", _on_completed)
+
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", lifecycle))
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+    )
+    orch.start_background_runner()
+    # Idempotent second start
+    orch.start_background_runner()
+    try:
+        job = _make_job(tmp_path, "job-bg", "piper", 0, device="cpu")
+        repo.create_job(job, [Chunk(0, "Chunk 0."), Chunk(1, "Chunk 1.")])
+        # Publishing job.enqueued automatically wakes the background runner
+        bus.publish("job.enqueued", {"job_id": "job-bg"})
+
+        assert done_event.wait(timeout=3.0), "Background runner did not complete enqueued job"
+        # Wait briefly for queue runner to unload engine after draining queue
+        deadline = time.monotonic() + 2.0
+        while orch.active_engine_id is not None and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+        assert repo.get_job("job-bg").status == JobStatus.COMPLETED  # type: ignore[union-attr]
+        assert orch.active_engine_id is None
+        assert lifecycle == ["start:piper", "stop:piper"]
+    finally:
+        orch.stop_background_runner(timeout_sec=2.0)
+
+
+def test_background_runner_pause_unloads_and_resume_reloads_keeping_progress(
+    tmp_path: Path,
+) -> None:
+    import threading
+
+    from read_aloud.application.event_bus import EventBus
+
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    bus = EventBus()
+    paused_event = threading.Event()
+    completed_event = threading.Event()
+    synthesized_indices: list[int] = []
+    orch_ref: list[JobOrchestrator] = []
+
+    def _on_status(_topic: str, payload: Any) -> None:
+        if payload.get("job_id") == "job-pr":
+            if payload.get("status") == JobStatus.PAUSED:
+                paused_event.set()
+            elif payload.get("status") == JobStatus.COMPLETED:
+                completed_event.set()
+
+    bus.subscribe("job_status_changed", _on_status)
+
+    def _on_chunk(chunk: Chunk) -> None:
+        synthesized_indices.append(chunk.index)
+        if chunk.index == 0 and len(synthesized_indices) == 1:
+            orch_ref[0].pause_job("job-pr")
+
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", lifecycle, on_chunk=_on_chunk))
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+    )
+    orch_ref.append(orch)
+    orch.start_background_runner()
+    try:
+        job = _make_job(tmp_path, "job-pr", "piper", 0, device="cpu")
+        repo.create_job(job, [Chunk(0, "First."), Chunk(1, "Second.")])
+        orch.wake()
+
+        assert paused_event.wait(timeout=3.0), "Job did not pause"
+        assert orch.active_engine_id is None
+        assert orch.get_metrics().ram_rss_mb == 0.0
+        assert orch.get_metrics().vram_used_mb == 0.0
+
+        # Resume wakes background runner, reloads engine, and finishes from chunk 1
+        orch.resume_job("job-pr")
+        assert completed_event.wait(timeout=3.0), "Job did not complete after resume"
+        assert synthesized_indices == [0, 1]
+        assert lifecycle == ["start:piper", "stop:piper", "start:piper", "stop:piper"]
+    finally:
+        orch.stop_background_runner(timeout_sec=2.0)
+
+
+def test_cancel_with_delete_record_removes_job_and_workspace(tmp_path: Path) -> None:
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    bus = _FakeEventBus()
+    cleaned: list[Path] = []
+    orch_ref: list[JobOrchestrator] = []
+
+    def _on_chunk(chunk: Chunk) -> None:
+        if chunk.index == 0:
+            orch_ref[0].cancel_job("job-del-active", delete_record=True)
+
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", lifecycle, on_chunk=_on_chunk))
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+        workspace_cleaner=cleaned.append,
+    )
+    orch_ref.append(orch)
+
+    # 1. Cancel queued job with delete_record=True
+    job_q = _make_job(tmp_path, "job-del-q", "piper", 0, device="cpu")
+    repo.create_job(job_q, [Chunk(0, "Queued.")])
+    orch.cancel_job("job-del-q", delete_record=True)
+    assert repo.get_job("job-del-q") is None
+    assert job_q.workspace_dir in cleaned
+    assert ("job.removed", {"job_id": "job-del-q"}) in bus.events
+
+    # 2. Cancel active running job with delete_record=True
+    job_a = _make_job(tmp_path, "job-del-active", "piper", 1, device="cpu")
+    repo.create_job(job_a, [Chunk(0, "Chunk 0."), Chunk(1, "Chunk 1.")])
+    status = orch.run_job("job-del-active")
+    assert status == JobStatus.CANCELLED
+    assert repo.get_job("job-del-active") is None
+    assert job_a.workspace_dir in cleaned
+    assert orch.active_engine_id is None
+    assert ("job.removed", {"job_id": "job-del-active"}) in bus.events
+
+
+def test_metrics_updated_emitted_after_each_chunk(tmp_path: Path) -> None:
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    bus = _FakeEventBus()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", lifecycle))
+
+    job = _make_job(tmp_path, "job-m", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "One."), Chunk(1, "Two.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+    )
+    assert orch.run_job("job-m") == JobStatus.COMPLETED
+
+    active_metrics = [
+        payload
+        for topic, payload in bus.events
+        if topic == "metrics_updated" and payload.status == "active"
+    ]
+    # 1 on engine load + 1 per synthesized chunk (2 chunks) = 3 active metrics snapshots
+    assert len(active_metrics) == 3
+
+
+def test_voice_labels_have_no_redundant_language_prefix() -> None:
+    from read_aloud.infrastructure.tts.edge.catalog import format_edge_voice_label
+    from read_aloud.infrastructure.tts.piper.catalog import format_piper_voice_label
+
+    assert format_piper_voice_label("uk", " uk_UA-lada-medium ") == "uk_UA-lada-medium"
+    assert format_edge_voice_label("en", " en-US-AriaNeural ") == "en-US-AriaNeural"
+
+
+def test_logs_cli_runs_while_single_instance_lock_is_held(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    from read_aloud.infrastructure.xdg import SingleInstanceLock, XdgPaths
+    from read_aloud.main import main
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    paths = XdgPaths.resolve()
+    paths.ensure_dirs()
+
+    with SingleInstanceLock(paths.runtime_lock_file):
+        # Missing log file exits gracefully
+        assert main(["logs", "-n", "10"]) == 0
+        out = capsys.readouterr().out
+        assert str(paths.log_file) in out
+        assert "does not exist yet" in out
+
+        # Existing log file prints trailing lines
+        paths.log_file.write_text('{"msg":"line1"}\n{"msg":"line2"}\n{"msg":"line3"}\n', encoding="utf-8")
+        assert main(["logs", "-n", "2"]) == 0
+        out2 = capsys.readouterr().out
+        assert "line1" not in out2
+        assert "line2" in out2
+        assert "line3" in out2
+
+
+def test_stop_background_runner_and_shutdown_are_idempotent(tmp_path: Path) -> None:
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", lifecycle))
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+    )
+    # Calling stop/shutdown before start must not raise
+    orch.stop_background_runner(timeout_sec=1.0)
+    orch.shutdown(timeout_sec=1.0)
+
+    # Fresh orchestrator: start -> double stop -> shutdown must all succeed cleanly
+    orch2 = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+    )
+    orch2.start_background_runner()
+    orch2.stop_background_runner(timeout_sec=2.0)
+    orch2.stop_background_runner(timeout_sec=2.0)
+    orch2.shutdown(timeout_sec=2.0)
+
+
+def test_cancel_queued_job_while_another_is_active_keeps_active_engine(tmp_path: Path) -> None:
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    bus = _FakeEventBus()
+    orch_ref: list[JobOrchestrator] = []
+    cancelled_during_chunk: list[bool] = []
+
+    def _failing_cleaner(path: Path) -> None:
+        raise OSError("locked file")
+
+    def _on_chunk(chunk: Chunk) -> None:
+        if chunk.index == 0 and not cancelled_during_chunk:
+            cancelled_during_chunk.append(True)
+            orch_ref[0].cancel_job("job-queued", delete_record=True)
+
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", lifecycle, on_chunk=_on_chunk))
+
+    job_active = _make_job(tmp_path, "job-active", "piper", 0, device="cpu")
+    job_queued = _make_job(tmp_path, "job-queued", "piper", 1, device="cpu")
+    repo.create_job(job_active, [Chunk(0, "Chunk 0."), Chunk(1, "Chunk 1.")])
+    repo.create_job(job_queued, [Chunk(0, "Queued chunk.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+        workspace_cleaner=_failing_cleaner,
+    )
+    orch_ref.append(orch)
+
+    status = orch.run_job("job-active")
+    assert status == JobStatus.COMPLETED
+    assert repo.get_job("job-active").status == JobStatus.COMPLETED  # type: ignore[union-attr]
+    # Queued job was removed even though workspace cleaner raised OSError
+    assert repo.get_job("job-queued") is None
+    # Active engine stayed loaded throughout job-active and only stopped once at end
+    assert lifecycle == ["start:piper", "stop:piper"]
+
+
+def test_startup_failure_marks_job_failed_without_spinning(tmp_path: Path) -> None:
+    import threading
+
+    from read_aloud.application.event_bus import EventBus
+
+    class _BrokenPipeline(_RecordingPipeline):
+        def start(self) -> None:
+            raise RuntimeError("weights file missing")
+
+    class _BrokenPlugin(_RecordingPlugin):
+        def create_pipeline(self, config: dict[str, Any], workspace: Path) -> _RecordingPipeline:
+            return _BrokenPipeline(self._engine_id, self._log)
+
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    bus = EventBus()
+    failed_event = threading.Event()
+    fail_count = {"n": 0}
+
+    def _on_failed(_topic: str, payload: Any) -> None:
+        if payload.get("job_id") == "job-bad-start":
+            fail_count["n"] += 1
+            failed_event.set()
+
+    bus.subscribe("job_failed", _on_failed)
+    registry = EngineRegistry()
+    registry.register(_BrokenPlugin("piper", lifecycle))
+
+    job = _make_job(tmp_path, "job-bad-start", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "Test.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+    )
+    orch.start_background_runner()
+    try:
+        orch.wake()
+        assert failed_event.wait(timeout=3.0), "Broken startup job was not marked FAILED"
+        assert repo.get_job("job-bad-start").status == JobStatus.FAILED  # type: ignore[union-attr]
+        assert "weights file missing" in (repo.get_job("job-bad-start").error_message or "")  # type: ignore[union-attr]
+        assert fail_count["n"] == 1
+    finally:
+        orch.stop_background_runner(timeout_sec=2.0)

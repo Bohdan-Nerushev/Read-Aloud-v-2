@@ -44,12 +44,15 @@ def test_piper_panel_bounds_validation_and_no_chunk_override(qtbot, tmp_path: Pa
         panel.language_combo.itemData(i) for i in range(panel.language_combo.count())
     )
     assert piper_langs == ("en", "uk", "de", "ru", "fr", "es", "it")
-    assert panel.voice_combo.currentText() == "Ukrainian-(uk_UA-ukrainian_tts-medium)"
+    assert panel.voice_combo.currentText() == "uk_UA-ukrainian_tts-medium"
+    assert "(" not in panel.voice_combo.currentText()
+    assert panel.current_voice() == "uk_UA-ukrainian_tts-medium"
 
     de_idx = panel.language_combo.findData("de")
     panel.language_combo.setCurrentIndex(de_idx)
     assert panel.current_language() == "de"
-    assert panel.voice_combo.currentText().startswith("German-(de_")
+    assert panel.voice_combo.currentText() == panel.current_voice()
+    assert "(" not in panel.voice_combo.currentText()
     assert panel.current_voice().startswith("de_")
 
     panel.set_config({"voice": "uk_UA-ukrainian_tts-medium"})
@@ -103,7 +106,9 @@ def test_chatterbox_panel_target_languages_no_uk_and_no_chunk_override(
         panel.language_combo.itemData(i) for i in range(panel.language_combo.count())
     )
     assert combo_langs == expected
-    assert panel.language_combo.currentText() == "English-(en)"
+    assert panel.language_combo.currentText() == "English"
+    combo_labels = [panel.language_combo.itemText(i) for i in range(panel.language_combo.count())]
+    assert all("-(" not in label for label in combo_labels)
     assert [panel.device_combo.itemText(i) for i in range(panel.device_combo.count())] == [
         "cuda",
         "cpu",
@@ -147,13 +152,15 @@ def test_edge_panel_concurrency_1_to_5_default_3_and_no_chunk_override(qtbot) ->
     )
     assert edge_langs == ("en", "uk", "de", "ru", "fr", "es", "it")
     assert panel.current_language() == "uk"
-    assert panel.voice_combo.currentText() == "Ukrainian-(uk-UA-OstapNeural)"
+    assert panel.voice_combo.currentText() == "uk-UA-OstapNeural"
+    assert "(" not in panel.voice_combo.currentText()
     assert panel.current_voice() == "uk-UA-OstapNeural"
 
     de_idx = panel.language_combo.findData("de")
     panel.language_combo.setCurrentIndex(de_idx)
     assert panel.current_language() == "de"
-    assert panel.voice_combo.currentText() == "German-(de-DE-ChristophNeural)"
+    assert panel.voice_combo.currentText() == "de-DE-ChristophNeural"
+    assert "(" not in panel.voice_combo.currentText()
     assert panel.current_voice() == "de-DE-ChristophNeural"
 
     assert panel.concurrency_spin.minimum() == 1

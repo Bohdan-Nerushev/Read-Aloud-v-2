@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QLayout, QPushButton, QSizePolicy
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QSizePolicy
 
 from read_aloud.domain.configs import ExportFormat
 from read_aloud.domain.models import (
@@ -21,6 +21,7 @@ from read_aloud.ui.dialogs import (
     DeleteWeightsDialog,
     EngineRequirementsDialog,
     LocalModelMetricsDialog,
+    LogsDialog,
 )
 from read_aloud.ui.styles import ICONS_DIR, THEME_TOKENS, load_dark_workstation_qss
 from read_aloud.ui.widgets import (
@@ -147,34 +148,49 @@ def test_oom_banner_actions_emit_signals(qtbot) -> None:
 def test_hybrid_weights_widget_download_and_local_dir_validation(qtbot, tmp_path: Path) -> None:
     widget = HybridWeightsWidget()
     qtbot.addWidget(widget)
+    widget.resize(320, 64)
     widget.show()
+    qtbot.waitExposed(widget)
 
     assert not widget.is_valid
     assert not widget.progress_bar.isVisible()
     assert not hasattr(widget, "select_dir_button")
     assert not hasattr(widget, "path_label")
+    assert widget.status_indicator.isVisible()
     assert widget.status_indicator.text() == ""
     assert widget.indicator_state == "empty"
     assert widget.download_button.isVisible()
     assert not widget.delete_button.isVisible()
     assert not widget.status_label.isVisible()
 
-    # In-app download progress and cancel: only Cancel visible (no Download/Delete overlap)
+    # In-app download progress and cancel: progress bar shares top row with Cancel and expands wide
     with qtbot.waitSignal(widget.download_requested, timeout=1000):
         widget.download_button.click()
+    qtbot.wait(20)
     assert widget.is_downloading
     assert widget.progress_bar.isVisible()
+    assert not widget.status_indicator.isVisible()
     assert not widget.download_button.isVisible()
     assert not widget.delete_button.isVisible()
     assert widget.cancel_download_button.isVisible()
     widget.set_download_progress(65, "Downloading uk_UA-ukrainian_tts-medium.onnx (1/2) — 29.1/63.2 MB")
+    qtbot.wait(20)
     assert widget.progress_bar.value() == 65
     assert widget.status_label.isVisible()
+
+    bar_geo = widget.progress_bar.geometry()
+    cancel_geo = widget.cancel_download_button.geometry()
+    status_geo = widget.status_label.geometry()
+    assert bar_geo.right() <= cancel_geo.left()
+    assert abs(bar_geo.center().y() - cancel_geo.center().y()) <= 8
+    assert bar_geo.width() > cancel_geo.width()
+    assert status_geo.top() >= bar_geo.bottom()
 
     with qtbot.waitSignal(widget.download_cancelled, timeout=1000):
         widget.cancel_download_button.click()
     assert not widget.is_downloading
     assert not widget.progress_bar.isVisible()
+    assert widget.status_indicator.isVisible()
     assert not widget.status_label.isVisible()
     assert widget.status_indicator.text() == ""
     assert widget.indicator_state == "empty"
@@ -307,20 +323,54 @@ def test_delete_weights_dialog_sizing_and_safe_default(qtbot) -> None:
     assert "uk_UA-ukrainian_tts-medium" in dialog.target_value.text()
 
 
-def test_cancel_job_dialog_safe_default_focus_and_fixed_size(qtbot) -> None:
+def test_cancel_job_dialog_safe_default_focus_and_polished_layout(qtbot) -> None:
     dialog = CancelJobDialog("long_audiobook_title_to_cancel")
     qtbot.addWidget(dialog)
     dialog.show()
     qtbot.waitExposed(dialog)
 
-    assert dialog.layout().sizeConstraint() == QLayout.SizeConstraint.SetFixedSize
+    assert dialog.minimumWidth() >= 460
+    assert dialog.width() >= 460
     assert dialog.keep_button.isDefault()
     assert not dialog.cancel_job_button.autoDefault()
     assert dialog.cancel_job_button.property("variant") == "danger"
+    assert "long_audiobook_title_to_cancel" in dialog.target_value.text()
+    badges = [lbl for lbl in dialog.findChildren(QLabel) if lbl.objectName() == "dangerBadge"]
+    assert len(badges) == 1
+    assert badges[0].text() == "!"
     # Verify no unescaped single ampersand in any dialog button
     for btn in dialog.findChildren(QPushButton):
         cleaned = btn.text().replace("&&", "")
         assert "&" not in cleaned
+
+
+def test_logs_dialog_empty_live_refresh_selectable_and_copyable(qtbot, tmp_path: Path) -> None:
+    log_file = tmp_path / "read_aloud.jsonl"
+    dialog = LogsDialog(log_file, refresh_interval_ms=500)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+
+    assert dialog.viewer.objectName() == "logsViewer"
+    assert dialog.viewer.isReadOnly()
+    flags = dialog.viewer.textInteractionFlags()
+    assert flags & Qt.TextInteractionFlag.TextSelectableByMouse
+    assert flags & Qt.TextInteractionFlag.TextSelectableByKeyboard
+    assert dialog.viewer.toPlainText() == "No log entries yet."
+    assert dialog._refresh_timer.isActive()
+
+    log_file.write_text('{"level":"INFO","msg":"Job started"}\n', encoding="utf-8")
+    dialog.refresh_button.click()
+    assert "Job started" in dialog.viewer.toPlainText()
+
+    dialog.copy_all_button.click()
+    clipboard = QApplication.clipboard()
+    assert clipboard is not None
+    assert "Job started" in clipboard.text()
+
+    dialog.close()
+    qtbot.wait(20)
+    assert not dialog._refresh_timer.isActive()
 
 
 def test_queue_list_and_job_card_states(qtbot) -> None:
@@ -349,11 +399,26 @@ def test_queue_list_and_job_card_states(qtbot) -> None:
     assert running_card is not None
     assert failed_card is not None
 
+    # Up/Down/Remove controls are removed; red X cancel_btn is always shown
+    for removed_attr in ("move_up_btn", "move_down_btn", "remove_btn"):
+        assert not hasattr(running_card, removed_attr)
+        assert not hasattr(failed_card, removed_attr)
+
     assert running_card.property("running") == "true"
     assert running_card.chunk_counter.text() == "42/68"
     assert running_card.pause_resume_btn.text() == "Pause"
+    assert running_card.cancel_btn.text() == "✕"
+    assert running_card.cancel_btn.objectName() == "cardCancelBtn"
+    assert running_card.cancel_btn.property("variant") == "danger"
+    assert running_card.cancel_btn.isVisible()
+
+    # Per-job ETA updates cleanly
+    queue.update_etas({"job-1": "ETA ~1m 15s", "job-2": ""})
+    assert running_card.eta_label.isVisible()
+    assert running_card.eta_label.text() == "ETA ~1m 15s"
+    assert not failed_card.eta_label.isVisible()
 
     assert failed_card.property("failed") == "true"
     assert failed_card.retry_btn.isVisible()
-    assert failed_card.remove_btn.isVisible()
+    assert failed_card.cancel_btn.isVisible()
     assert not failed_card.pause_resume_btn.isVisible()

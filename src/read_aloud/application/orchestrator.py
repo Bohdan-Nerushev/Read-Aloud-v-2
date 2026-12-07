@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import logging
 import signal
 import threading
 import time
@@ -21,6 +22,8 @@ from read_aloud.domain.ports import (
     TtsEnginePlugin,
     TtsPipeline,
 )
+
+_logger = logging.getLogger("read_aloud")
 
 
 class EventBusPort(Protocol):
@@ -67,7 +70,96 @@ class JobOrchestrator:
         self._shutdown_requested = False
         self._pause_requested: set[str] = set()
         self._cancel_requested: set[str] = set()
+        self._cancel_delete_requested: set[str] = set()
         self._hooks_registered = False
+
+        self._wake_cond = threading.Condition()
+        self._wake_pending = False
+        self._runner_stop = False
+        self._runner_thread: threading.Thread | None = None
+
+        self._wire_event_bus()
+
+    def _wire_event_bus(self) -> None:
+        subscribe = getattr(self._event_bus, "subscribe", None)
+        if not callable(subscribe):
+            return
+        try:
+            subscribe("job.enqueued", self._on_job_enqueued)
+            subscribe("job.status_changed", self._on_job_status_changed)
+        except TypeError:
+            pass
+
+    def _on_job_enqueued(self, *_args: Any) -> None:
+        self.wake()
+
+    def _on_job_status_changed(self, *args: Any) -> None:
+        payload = args[-1] if args else None
+        if isinstance(payload, dict):
+            status = payload.get("status")
+            if status == JobStatus.QUEUED or status == JobStatus.QUEUED.value:
+                self.wake()
+
+    def start_background_runner(self) -> None:
+        """Start the daemon queue runner thread (idempotent)."""
+        with self._lock:
+            if self._shutdown_requested:
+                return
+            if self._runner_thread is not None and self._runner_thread.is_alive():
+                return
+            self._runner_stop = False
+            thread = threading.Thread(
+                target=self._runner_loop,
+                name="job-orchestrator-runner",
+                daemon=True,
+            )
+            self._runner_thread = thread
+        thread.start()
+        self.wake()
+
+    def wake(self) -> None:
+        """Signal the background runner thread to check for queued jobs immediately."""
+        with self._wake_cond:
+            self._wake_pending = True
+            self._wake_cond.notify_all()
+
+    def stop_background_runner(self, timeout_sec: float = 3.0) -> None:
+        """Signal the background runner thread to stop and wait for it to exit."""
+        with self._lock:
+            self._shutdown_requested = True
+            self._runner_stop = True
+            thread = self._runner_thread
+        self.wake()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=timeout_sec)
+        with self._lock:
+            if thread is not None and self._runner_thread is thread and not thread.is_alive():
+                self._runner_thread = None
+
+    def _has_runnable_queued_jobs(self) -> bool:
+        with self._lock:
+            if self._global_paused or self._shutdown_requested or self._runner_stop:
+                return False
+        return any(job.status == JobStatus.QUEUED for job in self._repo.list_jobs())
+
+    def _runner_loop(self) -> None:
+        while True:
+            with self._lock:
+                should_stop = self._runner_stop or self._shutdown_requested
+            if should_stop:
+                break
+            if self._has_runnable_queued_jobs():
+                try:
+                    self.run_queue()
+                except Exception:
+                    _logger.exception("Unhandled error in background queue runner")
+                continue
+            with self._wake_cond:
+                if self._runner_stop or self._shutdown_requested:
+                    break
+                if not self._wake_pending:
+                    self._wake_cond.wait(timeout=0.5)
+                self._wake_pending = False
 
     @property
     def active_engine_id(self) -> str | None:
@@ -130,17 +222,25 @@ class JobOrchestrator:
         self._publish("metrics_updated", metrics)
         if previous_engine is not None:
             self._publish("engine_unloaded", {"engine_id": previous_engine, "metrics": metrics})
+            _logger.info("Engine unloaded", extra={"engine_id": previous_engine})
         return metrics
 
     def pause_job(self, job_id: str) -> None:
         with self._lock:
             self._pause_requested.add(job_id)
             is_active = self._active_job_id == job_id
+            has_other_running = (
+                self._active_job_id is not None and self._active_job_id != job_id
+            )
+            has_pipeline = self._active_pipeline is not None
         if not is_active:
             job = self._repo.get_job(job_id)
             if job is not None and job.status == JobStatus.QUEUED:
                 self._repo.update_job_status(job_id, JobStatus.PAUSED)
                 self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.PAUSED})
+                _logger.info("Job paused", extra={"job_id": job_id})
+            if not has_other_running and has_pipeline:
+                self.unload_active_engine()
 
     def resume_job(self, job_id: str) -> None:
         with self._lock:
@@ -149,6 +249,8 @@ class JobOrchestrator:
         if job is not None and job.status == JobStatus.PAUSED:
             self._repo.update_job_status(job_id, JobStatus.QUEUED, error_message=None)
             self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.QUEUED})
+            _logger.info("Job resumed", extra={"job_id": job_id})
+            self.wake()
 
     def rebind_job_engine(self, job_id: str, snapshot: EngineSnapshot) -> Job:
         """Rebind a paused or failed job to another engine/device (e.g. OOM fallback) and requeue."""
@@ -159,6 +261,8 @@ class JobOrchestrator:
             raise ValidationError(
                 f"Cannot rebind engine for job '{job_id}' in status {job.status.value}."
             )
+        with self._lock:
+            self._pause_requested.discard(job_id)
         updater = getattr(self._repo, "update_job_engine_snapshot", None)
         if updater is not None:
             updater(job_id, snapshot)
@@ -167,6 +271,11 @@ class JobOrchestrator:
         self._repo.update_job_status(job_id, JobStatus.QUEUED, error_message=None)
         updated = self._repo.get_job(job_id) or job
         self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.QUEUED})
+        _logger.info(
+            "Job engine rebound and queued",
+            extra={"job_id": job_id, "engine_id": snapshot.engine_id},
+        )
+        self.wake()
         return updated
 
     def retry_on_cpu(self, job_id: str) -> Job:
@@ -185,20 +294,31 @@ class JobOrchestrator:
         )
         return self.rebind_job_engine(job_id, fallback_snapshot)
 
-    def cancel_job(self, job_id: str) -> None:
+    def cancel_job(self, job_id: str, *, delete_record: bool = False) -> None:
         with self._lock:
             self._cancel_requested.add(job_id)
+            if delete_record:
+                self._cancel_delete_requested.add(job_id)
             is_active = self._active_job_id == job_id
         if not is_active:
             job = self._repo.get_job(job_id)
             if job is not None and job.status not in {JobStatus.COMPLETED, JobStatus.CANCELLED}:
-                self._finalize_cancel(job)
+                self._finalize_cancel(job, delete_record=delete_record)
+            elif job is not None and delete_record and job.status == JobStatus.CANCELLED:
+                with self._lock:
+                    self._cancel_requested.discard(job.id)
+                    self._cancel_delete_requested.discard(job.id)
+                self._cleanup_workspace(job)
+                self._repo.delete_job(job.id)
+                self._publish("job.removed", {"job_id": job.id})
+                _logger.info("Cancelled job record removed", extra={"job_id": job.id})
 
     def pause_all(self) -> None:
         with self._lock:
             self._global_paused = True
             has_active_job = self._active_job_id is not None
         self._publish("queue_paused", {"paused": True})
+        _logger.info("Queue paused")
         if not has_active_job:
             self.unload_active_engine()
 
@@ -206,10 +326,13 @@ class JobOrchestrator:
         with self._lock:
             self._global_paused = False
         self._publish("queue_resumed", {"paused": False})
+        _logger.info("Queue resumed")
+        self.wake()
 
     def shutdown(self, timeout_sec: float = 3.0) -> None:
         with self._lock:
             self._shutdown_requested = True
+        self.stop_background_runner(timeout_sec=timeout_sec)
         self.unload_active_engine(timeout_sec=timeout_sec)
 
     def register_shutdown_hooks(
@@ -274,25 +397,58 @@ class JobOrchestrator:
         if job is None:
             raise ValidationError(f"Job '{job_id}' not found.")
 
-        plugin = self._registry.get(job.engine_snapshot.engine_id)
+        try:
+            plugin = self._registry.get(job.engine_snapshot.engine_id)
+        except Exception as exc:
+            return self._fail_job(job_id, str(exc), log_msg="Job failed engine lookup")
+
         errors = plugin.validate_config(job.engine_snapshot.config)
         if errors:
-            msg = "; ".join(errors)
-            self._repo.update_job_status(job_id, JobStatus.FAILED, error_message=msg)
-            self._publish("job_failed", {"job_id": job_id, "error": msg})
-            return JobStatus.FAILED
+            return self._fail_job(job_id, "; ".join(errors), log_msg="Job failed validation")
 
         binding_key = _engine_binding_key(plugin, job.engine_snapshot)
-        self._ensure_single_active_engine(plugin, job, binding_key)
-
         with self._lock:
             self._active_job_id = job_id
         try:
+            try:
+                self._ensure_single_active_engine(plugin, job, binding_key)
+            except OomError as exc:
+                self.unload_active_engine()
+                self._repo.update_job_status(job_id, JobStatus.PAUSED, error_message=str(exc))
+                self._publish(
+                    "oom_detected",
+                    {
+                        "job_id": job_id,
+                        "engine_id": job.engine_snapshot.engine_id,
+                        "error": str(exc),
+                    },
+                )
+                self._publish(
+                    "job_status_changed", {"job_id": job_id, "status": JobStatus.PAUSED}
+                )
+                _logger.warning(
+                    "Job paused due to OOM during engine startup",
+                    extra={
+                        "job_id": job_id,
+                        "engine_id": job.engine_snapshot.engine_id,
+                        "error": str(exc),
+                    },
+                )
+                return JobStatus.PAUSED
+            except Exception as exc:
+                return self._fail_job(job_id, str(exc), log_msg="Job failed engine startup")
             return self._execute_job_loop(job, plugin, binding_key)
         finally:
             with self._lock:
                 if self._active_job_id == job_id:
                     self._active_job_id = None
+
+    def _fail_job(self, job_id: str, error: str, *, log_msg: str) -> JobStatus:
+        self._repo.update_job_status(job_id, JobStatus.FAILED, error_message=error)
+        self._publish("job_failed", {"job_id": job_id, "error": error})
+        self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.FAILED})
+        _logger.error(log_msg, extra={"job_id": job_id, "error": error})
+        return JobStatus.FAILED
 
     def _ensure_single_active_engine(
         self,
@@ -321,6 +477,10 @@ class JobOrchestrator:
             self._active_engine_id = plugin.engine_id
             self._active_device = device
             self._active_started_at = time.monotonic()
+        _logger.info(
+            "Engine loaded",
+            extra={"engine_id": plugin.engine_id, "device": device, "job_id": job.id},
+        )
         self._publish("metrics_updated", self.get_metrics())
 
     def _execute_job_loop(
@@ -334,6 +494,14 @@ class JobOrchestrator:
         self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.RUNNING})
 
         chunks = self._repo.get_chunks(job_id)
+        _logger.info(
+            "Job started",
+            extra={
+                "job_id": job_id,
+                "engine_id": plugin.engine_id,
+                "total_chunks": len(chunks),
+            },
+        )
         audio_dir = job.workspace_dir / "audio_chunks"
         audio_dir.mkdir(parents=True, exist_ok=True)
         completed_paths: list[Path] = []
@@ -386,6 +554,14 @@ class JobOrchestrator:
                 self._publish(
                     "job_status_changed", {"job_id": job_id, "status": JobStatus.PAUSED}
                 )
+                _logger.warning(
+                    "Job paused due to OOM",
+                    extra={
+                        "job_id": job_id,
+                        "engine_id": job.engine_snapshot.engine_id,
+                        "error": str(exc),
+                    },
+                )
                 return JobStatus.PAUSED
             except (ReadAloudError, Exception) as exc:
                 self._repo.update_chunk_status(
@@ -398,6 +574,7 @@ class JobOrchestrator:
                 self._publish(
                     "job_status_changed", {"job_id": job_id, "status": JobStatus.FAILED}
                 )
+                _logger.error("Job failed", extra={"job_id": job_id, "error": str(exc)})
                 return JobStatus.FAILED
 
             self._repo.update_chunk_status(
@@ -418,6 +595,8 @@ class JobOrchestrator:
                     "total_chunks": len(chunks),
                 },
             )
+            if self._active_pipeline is not None:
+                self._publish("metrics_updated", self.get_metrics())
 
         interrupted = self._check_interruption(job)
         if interrupted is not None:
@@ -444,6 +623,7 @@ class JobOrchestrator:
                 self.unload_active_engine()
             self._publish("job_failed", {"job_id": job_id, "error": str(exc)})
             self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.FAILED})
+            _logger.error("Job export failed", extra={"job_id": job_id, "error": str(exc)})
             return JobStatus.FAILED
 
         self._repo.update_job_status(job_id, JobStatus.COMPLETED, output_path=output_path)
@@ -451,6 +631,10 @@ class JobOrchestrator:
             "job_completed", {"job_id": job_id, "output_path": str(output_path)}
         )
         self._publish("job_status_changed", {"job_id": job_id, "status": JobStatus.COMPLETED})
+        _logger.info(
+            "Job completed",
+            extra={"job_id": job_id, "output_path": str(output_path)},
+        )
 
         if not self._next_queued_uses_same_binding(binding_key):
             self.unload_active_engine()
@@ -459,13 +643,14 @@ class JobOrchestrator:
     def _check_interruption(self, job: Job) -> JobStatus | None:
         with self._lock:
             cancelled = job.id in self._cancel_requested
+            delete_record = job.id in self._cancel_delete_requested
             paused = (
                 job.id in self._pause_requested
                 or self._global_paused
                 or self._shutdown_requested
             )
         if cancelled:
-            self._finalize_cancel(job)
+            self._finalize_cancel(job, delete_record=delete_record)
             return JobStatus.CANCELLED
         if paused:
             with self._lock:
@@ -473,21 +658,41 @@ class JobOrchestrator:
             self.unload_active_engine()
             self._repo.update_job_status(job.id, JobStatus.PAUSED)
             self._publish("job_status_changed", {"job_id": job.id, "status": JobStatus.PAUSED})
+            _logger.info("Job paused", extra={"job_id": job.id})
             return JobStatus.PAUSED
         return None
 
-    def _finalize_cancel(self, job: Job) -> None:
+    def _finalize_cancel(self, job: Job, *, delete_record: bool = False) -> None:
         with self._lock:
             self._cancel_requested.discard(job.id)
+            self._cancel_delete_requested.discard(job.id)
             self._pause_requested.discard(job.id)
+            other_job_active = self._active_job_id is not None and self._active_job_id != job.id
+            has_pipeline = self._active_pipeline is not None
         self._repo.update_job_status(job.id, JobStatus.CANCELLING)
         self._publish("job_status_changed", {"job_id": job.id, "status": JobStatus.CANCELLING})
-        if self._active_pipeline is not None:
+        if has_pipeline and not other_job_active:
             self.unload_active_engine()
-        if self._workspace_cleaner is not None and job.workspace_dir:
+        self._cleanup_workspace(job)
+        if delete_record:
+            self._repo.delete_job(job.id)
+            self._publish("job.removed", {"job_id": job.id})
+            _logger.info("Job cancelled and removed", extra={"job_id": job.id})
+        else:
+            self._repo.update_job_status(job.id, JobStatus.CANCELLED)
+            self._publish("job_status_changed", {"job_id": job.id, "status": JobStatus.CANCELLED})
+            _logger.info("Job cancelled", extra={"job_id": job.id})
+
+    def _cleanup_workspace(self, job: Job) -> None:
+        if self._workspace_cleaner is None or not job.workspace_dir:
+            return
+        try:
             self._workspace_cleaner(job.workspace_dir)
-        self._repo.update_job_status(job.id, JobStatus.CANCELLED)
-        self._publish("job_status_changed", {"job_id": job.id, "status": JobStatus.CANCELLED})
+        except OSError as exc:
+            _logger.warning(
+                "Failed to clean job workspace",
+                extra={"job_id": job.id, "error": str(exc)},
+            )
 
     def _next_queued_uses_same_binding(self, current_binding_key: str) -> bool:
         with self._lock:

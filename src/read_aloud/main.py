@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
+from collections import deque
 import logging
 import sys
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -138,9 +141,71 @@ def build_container(
     )
 
 
+def _extract_logs_subcommand_args(argv: Sequence[str] | None) -> list[str] | None:
+    """Return arguments after the 'logs' subcommand if invoked, otherwise None."""
+    args = list(sys.argv[1:]) if argv is None else list(argv)
+    if args and args[0] == "logs":
+        return args[1:]
+    if len(args) >= 2 and args[1] == "logs":
+        return args[2:]
+    return None
+
+
+def _run_logs_cli(args: Sequence[str], paths: XdgPaths) -> int:
+    """Print or follow the JSONL application log without acquiring the instance lock."""
+    parser = argparse.ArgumentParser(
+        prog="read-aloud-v2 logs",
+        description="View Read-Aloud v2 JSONL application logs.",
+    )
+    parser.add_argument(
+        "-f",
+        "--follow",
+        action="store_true",
+        help="Follow log output as new entries are written.",
+    )
+    parser.add_argument(
+        "-n",
+        "--lines",
+        type=int,
+        default=50,
+        help="Number of trailing lines to show (default: 50).",
+    )
+    parsed = parser.parse_args(list(args))
+
+    log_file = paths.log_file
+    print(f"Log file: {log_file}")
+    if not log_file.is_file():
+        print("Log file does not exist yet.")
+        return 0
+
+    line_limit = max(0, int(parsed.lines))
+    with log_file.open("r", encoding="utf-8", errors="replace") as handle:
+        tail = deque(handle, maxlen=line_limit)
+        for line in tail:
+            sys.stdout.write(line)
+        sys.stdout.flush()
+
+        if parsed.follow:
+            try:
+                while True:
+                    line = handle.readline()
+                    if line:
+                        sys.stdout.write(line)
+                        sys.stdout.flush()
+                    else:
+                        time.sleep(0.25)
+            except KeyboardInterrupt:
+                return 0
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Launch Read-Aloud v2 desktop studio with single-instance lock protection."""
     paths = XdgPaths.resolve()
+    logs_args = _extract_logs_subcommand_args(argv)
+    if logs_args is not None:
+        return _run_logs_cli(logs_args, paths)
+
     paths.ensure_dirs()
     lock = SingleInstanceLock(paths.runtime_lock_file)
 
@@ -177,6 +242,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reorder_use_case=container.reorder_use_case,
             model_downloader=container.model_downloader,
             monitor=container.monitor,
+            log_file=container.paths.log_file,
         )
         window = MainWindow(presenter=presenter, registry=ui_registry)
         app.aboutToQuit.connect(container.close)
@@ -185,6 +251,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if container.recovery_report.recovered_job_ids:
             presenter.emit_crash_recovered(len(container.recovery_report.recovered_job_ids))
 
+        container.orchestrator.start_background_runner()
         window.show()
         return int(app.exec())
     finally:

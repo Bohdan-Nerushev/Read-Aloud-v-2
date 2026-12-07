@@ -79,7 +79,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
 
         self.language_combo = configure_combo_box(QComboBox(), min_contents_length=14)
         for lang_code, lang_name in CHATTERBOX_UI_LANGUAGE_NAMES.items():
-            self.language_combo.addItem(f"{lang_name}-({lang_code})", lang_code)
+            self.language_combo.addItem(lang_name, lang_code)
         default_idx = self.language_combo.findData("en")
         if default_idx >= 0:
             self.language_combo.setCurrentIndex(default_idx)

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QComboBox, QPushButton, QWidget
 
 from read_aloud.domain.configs import ExportFormat
 from read_aloud.domain.models import EngineSnapshot, Job, JobStatus, RuntimeMetrics
-from read_aloud.ui.dialogs import CancelJobDialog, LocalModelMetricsDialog
+from read_aloud.ui.dialogs import CancelJobDialog, LocalModelMetricsDialog, LogsDialog
 from read_aloud.ui.main_window import MainWindow
 from read_aloud.ui.presenter import AppPresenter
 
@@ -139,7 +139,7 @@ def test_main_window_layout_geometry_no_clipping_and_visual_regression(
     # Header controls must not overlap and must fit inside header bar
     _assert_siblings_non_overlapping(
         window.header_bar,
-        [window.global_pause_btn, window.model_status_pill],
+        [window.global_pause_btn, window.logs_btn, window.model_status_pill],
     )
 
     # Input file button must appear AFTER the file path label (matching Output dir row)
@@ -402,9 +402,17 @@ def test_weights_download_layout_no_overlap_or_clipping(
     # Only Cancel button is visible during download (Download & Delete hidden)
     assert not weights_widget.download_button.isVisible()
     assert not weights_widget.delete_button.isVisible()
+    assert not weights_widget.status_indicator.isVisible()
     assert weights_widget.cancel_download_button.isVisible()
     assert weights_widget.progress_bar.isVisible()
     assert weights_widget.status_label.isVisible()
+
+    # Progress bar must sit on the same horizontal row left of Cancel and expand wide
+    bar_geo = weights_widget.progress_bar.geometry()
+    cancel_geo = weights_widget.cancel_download_button.geometry()
+    assert bar_geo.right() <= cancel_geo.left()
+    assert abs(bar_geo.center().y() - cancel_geo.center().y()) <= 8
+    assert bar_geo.width() > cancel_geo.width()
 
     # No overlap between widgets inside HybridWeightsWidget
     _assert_siblings_non_overlapping(
@@ -461,3 +469,121 @@ def test_popup_dialogs_are_single_instance_and_raised_on_repeat_click(qtbot) -> 
     r1.close()
     qtbot.wait(20)
     assert window._requirements_dialog is None
+
+    # Logs dialog: repeated clicks reuse single instance
+    l1 = window.open_logs_dialog()
+    l2 = window.open_logs_dialog()
+    assert l1 is l2
+    assert len(window.findChildren(LogsDialog)) == 1
+    l1.close()
+    qtbot.wait(20)
+    assert window._logs_dialog is None
+
+
+def test_red_x_cancel_flow_eta_display_and_orchestrator_wake(
+    qtbot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeOrchestrator:
+        def __init__(self) -> None:
+            self.wake_calls = 0
+            self.cancelled: list[tuple[str, bool]] = []
+
+        def wake(self) -> None:
+            self.wake_calls += 1
+
+        def cancel_job(self, job_id: str, *, delete_record: bool = False) -> None:
+            self.cancelled.append((job_id, delete_record))
+
+    orch = FakeOrchestrator()
+    log_path = tmp_path / "app.jsonl"
+    presenter = AppPresenter(orchestrator=orch, log_file=log_path)
+    window = MainWindow(presenter=presenter)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    assert presenter.log_file == log_path
+
+    running_job = Job(
+        id="job-run-1",
+        source_path=Path("/books/a.txt"),
+        source_name="a.txt",
+        output_name="book_a",
+        output_dir=Path("final"),
+        export_format=ExportFormat.MP3,
+        engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
+        status=JobStatus.RUNNING,
+        total_chunks=40,
+        completed_chunks=10,
+    )
+    completed_job = Job(
+        id="job-done-2",
+        source_path=Path("/books/b.txt"),
+        source_name="b.txt",
+        output_name="book_b",
+        output_dir=Path("final"),
+        export_format=ExportFormat.MP3,
+        engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
+        status=JobStatus.COMPLETED,
+        total_chunks=20,
+        completed_chunks=20,
+    )
+    presenter.emit_jobs_updated([running_job, completed_job])
+    qtbot.wait(40)
+
+    # Queue count shows total ETA and running card shows per-job ETA
+    assert "2 jobs" in window.queue_count_label.text()
+    assert "Est." in window.queue_count_label.text()
+    run_card = window.queue_list.card_for("job-run-1")
+    done_card = window.queue_list.card_for("job-done-2")
+    assert run_card is not None and done_card is not None
+    assert run_card.eta_label.isVisible()
+    assert "ETA" in run_card.eta_label.text()
+    assert not done_card.eta_label.isVisible()
+
+    # Clicking red X on terminal job removes it directly without confirmation dialog
+    dialog_shown = {"count": 0}
+
+    def _fake_exec(self: CancelJobDialog) -> int:
+        dialog_shown["count"] += 1
+        return int(CancelJobDialog.DialogCode.Accepted)
+
+    monkeypatch.setattr(CancelJobDialog, "exec", _fake_exec)
+
+    done_card.cancel_btn.click()
+    qtbot.wait(40)
+    assert dialog_shown["count"] == 0
+    assert window.queue_list.card_for("job-done-2") is None
+
+    # Clicking red X on active job and rejecting ("Keep Job") keeps job intact without cancelling
+    def _reject_exec(self: CancelJobDialog) -> int:
+        dialog_shown["count"] += 1
+        return int(CancelJobDialog.DialogCode.Rejected)
+
+    monkeypatch.setattr(CancelJobDialog, "exec", _reject_exec)
+    run_card = window.queue_list.card_for("job-run-1")
+    assert run_card is not None
+    run_card.cancel_btn.click()
+    qtbot.wait(40)
+    assert dialog_shown["count"] == 1
+    assert orch.cancelled == []
+    assert window.queue_list.card_for("job-run-1") is not None
+
+    # Clicking red X on active job and accepting opens CancelJobDialog and invokes orchestrator cancel_job(delete_record=True)
+    monkeypatch.setattr(CancelJobDialog, "exec", _fake_exec)
+    run_card = window.queue_list.card_for("job-run-1")
+    assert run_card is not None
+    run_card.cancel_btn.click()
+    qtbot.wait(40)
+    assert dialog_shown["count"] == 2
+    assert orch.cancelled == [("job-run-1", True)]
+
+    # Enqueue wakes orchestrator
+    presenter.enqueue(
+        source_path=Path("/books/c.txt"),
+        output_name="book_c",
+        output_dir=Path("final"),
+        export_format=ExportFormat.MP3,
+        engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
+    )
+    assert orch.wake_calls >= 1
