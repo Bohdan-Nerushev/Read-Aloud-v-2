@@ -56,21 +56,22 @@ class ChatterboxPipeline:
         host = SubprocessWorkerHost(self._build_command(), env=env, cwd=self._workspace)
         try:
             host.start()
+            raw_lang = self._config.get("language_id") or self._config.get("language") or "en"
+            model_dir = self._config.get("model_dir") or self._config.get("weights_dir")
+            audio_prompt = (
+                self._config.get("audio_prompt_path") or self._config.get("reference_audio")
+            )
             resp = host.send_request(
                 {
                     "cmd": "INIT",
                     "device": self._device,
-                    "language_id": str(self._config.get("language_id", "en")).strip().lower(),
-                    "model_dir": str(self._config["model_dir"])
-                    if self._config.get("model_dir")
-                    else None,
+                    "language_id": str(raw_lang).strip().lower(),
+                    "model_dir": str(model_dir) if model_dir else None,
                     "exaggeration": float(self._config.get("exaggeration", 0.5)),
                     "cfg_weight": float(self._config.get("cfg_weight", 0.4)),
                     "temperature": float(self._config.get("temperature", 0.7)),
                     "repetition_penalty": float(self._config.get("repetition_penalty", 2.0)),
-                    "audio_prompt_path": str(self._config["audio_prompt_path"])
-                    if self._config.get("audio_prompt_path")
-                    else None,
+                    "audio_prompt_path": str(audio_prompt) if audio_prompt else None,
                 },
                 timeout=180.0,
             )

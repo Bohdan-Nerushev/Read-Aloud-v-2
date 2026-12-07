@@ -7,14 +7,18 @@ from typing import Any
 
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QSpinBox, QVBoxLayout, QWidget
 
+from read_aloud.infrastructure.tts.piper.catalog import (
+    PIPER_LANGUAGE_NAMES,
+    PIPER_VOICES_BY_LANGUAGE,
+    format_piper_voice_label,
+    language_for_piper_voice,
+)
 from read_aloud.ui.engine_panels.base import EngineSettingsPanel
 from read_aloud.ui.widgets.hybrid_weights_widget import HybridWeightsWidget
 
-DEFAULT_PIPER_VOICES: tuple[str, ...] = (
-    "uk_UA-ukrainian_tts-medium",
-    "uk_UA-lada-x_low",
-    "en_US-lessac-medium",
-    "de_DE-thorsten-medium",
+DEFAULT_PIPER_LANGUAGE = "uk"
+DEFAULT_PIPER_VOICES: tuple[str, ...] = tuple(
+    voice for voices in PIPER_VOICES_BY_LANGUAGE.values() for voice in voices
 )
 
 
@@ -41,12 +45,20 @@ class PiperSettingsPanel(EngineSettingsPanel):
 
         form = self._create_form_layout()
 
+        self.language_combo = QComboBox()
+        self.language_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.language_combo.setMinimumContentsLength(14)
+        for lang_code, lang_name in PIPER_LANGUAGE_NAMES.items():
+            self.language_combo.addItem(lang_name, lang_code)
+        self._add_form_row(form, "Language:", self.language_combo)
+
         self.voice_combo = QComboBox()
         self.voice_combo.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.voice_combo.setMinimumContentsLength(18)
-        self.voice_combo.addItems(DEFAULT_PIPER_VOICES)
         self._add_form_row(form, "Voice:", self.voice_combo)
 
         self.workers_spin = QSpinBox()
@@ -81,34 +93,72 @@ class PiperSettingsPanel(EngineSettingsPanel):
         )
         root.addWidget(self.weights_widget)
 
-        self.voice_combo.currentTextChanged.connect(lambda _: self.config_changed.emit())
+        self._select_language(DEFAULT_PIPER_LANGUAGE)
+
+        self.language_combo.currentIndexChanged.connect(self._on_language_changed)
+        self.voice_combo.currentIndexChanged.connect(lambda _: self.config_changed.emit())
         self.workers_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.onnx_threads_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.speed_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.noise_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.weights_widget.validity_changed.connect(lambda _: self.config_changed.emit())
 
+    def current_language(self) -> str:
+        return str(self.language_combo.currentData() or "")
+
+    def current_voice(self) -> str:
+        data = self.voice_combo.currentData()
+        return str(data) if data else self.voice_combo.currentText().strip()
+
+    def _select_language(self, lang_code: str) -> None:
+        idx = self.language_combo.findData(lang_code)
+        if idx >= 0:
+            self.language_combo.blockSignals(True)
+            self.language_combo.setCurrentIndex(idx)
+            self.language_combo.blockSignals(False)
+        self._populate_voices_for_language(self.current_language())
+
+    def _populate_voices_for_language(self, lang_code: str) -> None:
+        self.voice_combo.blockSignals(True)
+        self.voice_combo.clear()
+        for voice_id in PIPER_VOICES_BY_LANGUAGE.get(lang_code, ()):
+            self.voice_combo.addItem(format_piper_voice_label(lang_code, voice_id), voice_id)
+        self.voice_combo.blockSignals(False)
+
+    def _on_language_changed(self, _index: int) -> None:
+        self._populate_voices_for_language(self.current_language())
+        self.config_changed.emit()
+
     def get_config(self) -> dict[str, Any]:
+        voice = self.current_voice()
+        weights_dir = self.weights_widget.weights_dir
+        model_path = str(weights_dir / f"{voice}.onnx") if weights_dir and voice else ""
         return {
-            "voice": self.voice_combo.currentText(),
+            "language": self.current_language(),
+            "voice": voice,
             "workers": self.workers_spin.value(),
             "onnx_threads": self.onnx_threads_spin.value(),
             "length_scale": round(self.speed_spin.value(), 3),
             "noise_scale": round(self.noise_spin.value(), 3),
-            "weights_dir": str(self.weights_widget.weights_dir)
-            if self.weights_widget.weights_dir
-            else "",
+            "weights_dir": str(weights_dir) if weights_dir else "",
+            "model_path": model_path,
         }
 
     def set_config(self, config: dict[str, Any]) -> None:
-        voice = str(config.get("voice", ""))
+        voice = str(config.get("voice", "")).strip()
+        lang = str(config.get("language", "")).strip().lower()
+        if not lang and voice:
+            lang = language_for_piper_voice(voice) or ""
+        if lang and self.language_combo.findData(lang) >= 0:
+            self._select_language(lang)
         if voice:
-            idx = self.voice_combo.findText(voice)
+            idx = self.voice_combo.findData(voice)
             if idx >= 0:
                 self.voice_combo.setCurrentIndex(idx)
             else:
-                self.voice_combo.addItem(voice)
-                self.voice_combo.setCurrentText(voice)
+                label = format_piper_voice_label(self.current_language(), voice)
+                self.voice_combo.addItem(label, voice)
+                self.voice_combo.setCurrentIndex(self.voice_combo.count() - 1)
         if "workers" in config:
             self.workers_spin.setValue(int(config["workers"]))
         if "onnx_threads" in config:
@@ -122,7 +172,9 @@ class PiperSettingsPanel(EngineSettingsPanel):
 
     def validate(self) -> list[str]:
         errors: list[str] = []
-        if not self.voice_combo.currentText().strip():
+        if self.current_language() not in PIPER_VOICES_BY_LANGUAGE:
+            errors.append("Unsupported Piper language selected.")
+        if not self.current_voice():
             errors.append("Piper voice is required.")
         if not (2 <= self.workers_spin.value() <= 4):
             errors.append("Piper worker count must be between 2 and 4.")

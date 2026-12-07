@@ -1,4 +1,4 @@
-"""Chatterbox Multilingual TTS settings panel (23 languages, GPU/CPU, OOM hint)."""
+"""Chatterbox Multilingual TTS settings panel (verified target languages, GPU/CPU, OOM hint)."""
 
 from __future__ import annotations
 
@@ -16,36 +16,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from read_aloud.infrastructure.tts.chatterbox.plugin import CHATTERBOX_UI_LANGUAGE_NAMES
 from read_aloud.ui.engine_panels.base import EngineSettingsPanel
 from read_aloud.ui.widgets.elided_label import ElidedLabel
 from read_aloud.ui.widgets.hybrid_weights_widget import HybridWeightsWidget
 
-# Verified 23 supported languages in chatterbox-tts 0.1.7 (deliberately excludes uk).
-CHATTERBOX_LANGUAGES: Final[tuple[str, ...]] = (
-    "ar",
-    "da",
-    "de",
-    "el",
-    "en",
-    "es",
-    "fi",
-    "fr",
-    "he",
-    "hi",
-    "it",
-    "ja",
-    "ko",
-    "ms",
-    "nl",
-    "no",
-    "pl",
-    "pt",
-    "ru",
-    "sv",
-    "sw",
-    "tr",
-    "zh",
-)
+# Verified subset of target languages supported by chatterbox-tts 0.1.7 (excludes 'uk').
+CHATTERBOX_LANGUAGES: Final[tuple[str, ...]] = tuple(CHATTERBOX_UI_LANGUAGE_NAMES.keys())
 
 
 def _validate_chatterbox_weights(path: Path) -> tuple[bool, str]:
@@ -76,10 +53,13 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         self.language_combo.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
-        self.language_combo.setMinimumContentsLength(10)
-        self.language_combo.addItems(CHATTERBOX_LANGUAGES)
-        self.language_combo.setCurrentText("en")
-        self._add_form_row(form, "Language (23):", self.language_combo)
+        self.language_combo.setMinimumContentsLength(14)
+        for lang_code, lang_name in CHATTERBOX_UI_LANGUAGE_NAMES.items():
+            self.language_combo.addItem(f"{lang_name}-({lang_code})", lang_code)
+        default_idx = self.language_combo.findData("en")
+        if default_idx >= 0:
+            self.language_combo.setCurrentIndex(default_idx)
+        self._add_form_row(form, "Language:", self.language_combo)
 
         self.device_combo = QComboBox()
         self.device_combo.setSizeAdjustPolicy(
@@ -138,11 +118,14 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
 
         self.ref_browse_btn.clicked.connect(self._on_browse_reference)
         self.ref_clear_btn.clicked.connect(self._on_clear_reference)
-        self.language_combo.currentTextChanged.connect(lambda _: self.config_changed.emit())
+        self.language_combo.currentIndexChanged.connect(lambda _: self.config_changed.emit())
         self.device_combo.currentTextChanged.connect(lambda _: self.config_changed.emit())
         self.exaggeration_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.cfg_weight_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.weights_widget.validity_changed.connect(lambda _: self.config_changed.emit())
+
+    def current_language(self) -> str:
+        return str(self.language_combo.currentData() or "")
 
     def set_device(self, device: str) -> None:
         """Switch compute device programmatically (e.g. OOM fallback to cpu)."""
@@ -175,21 +158,28 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         self.set_reference_audio(None)
 
     def get_config(self) -> dict[str, Any]:
+        lang = self.current_language()
+        ref_audio = str(self._reference_audio) if self._reference_audio else ""
+        weights_dir = str(self.weights_widget.weights_dir) if self.weights_widget.weights_dir else ""
         return {
-            "language": self.language_combo.currentText(),
+            "language": lang,
+            "language_id": lang,
             "device": self.device_combo.currentText(),
             "exaggeration": round(self.exaggeration_spin.value(), 3),
             "cfg_weight": round(self.cfg_weight_spin.value(), 3),
-            "reference_audio": str(self._reference_audio) if self._reference_audio else "",
-            "weights_dir": str(self.weights_widget.weights_dir)
-            if self.weights_widget.weights_dir
-            else "",
+            "reference_audio": ref_audio,
+            "audio_prompt_path": ref_audio,
+            "weights_dir": weights_dir,
+            "model_dir": weights_dir,
         }
 
     def set_config(self, config: dict[str, Any]) -> None:
-        lang = str(config.get("language", ""))
-        if lang and self.language_combo.findText(lang) >= 0:
-            self.language_combo.setCurrentText(lang)
+        raw_lang = config.get("language_id") or config.get("language") or ""
+        lang = str(raw_lang).strip().lower()
+        if lang:
+            idx = self.language_combo.findData(lang)
+            if idx >= 0:
+                self.language_combo.setCurrentIndex(idx)
         device = str(config.get("device", ""))
         if device and self.device_combo.findText(device) >= 0:
             self.device_combo.setCurrentText(device)
@@ -197,14 +187,16 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
             self.exaggeration_spin.setValue(float(config["exaggeration"]))
         if "cfg_weight" in config:
             self.cfg_weight_spin.setValue(float(config["cfg_weight"]))
-        if "reference_audio" in config:
-            self.set_reference_audio(config["reference_audio"] or None)
-        if "weights_dir" in config and config["weights_dir"]:
-            self.weights_widget.set_weights_dir(Path(str(config["weights_dir"])))
+        if "audio_prompt_path" in config or "reference_audio" in config:
+            ref = config.get("audio_prompt_path") or config.get("reference_audio") or None
+            self.set_reference_audio(ref)
+        weights = config.get("model_dir") or config.get("weights_dir")
+        if weights:
+            self.weights_widget.set_weights_dir(Path(str(weights)))
 
     def validate(self) -> list[str]:
         errors: list[str] = []
-        if self.language_combo.currentText() not in CHATTERBOX_LANGUAGES:
+        if self.current_language() not in CHATTERBOX_LANGUAGES:
             errors.append("Unsupported Chatterbox language selected.")
         if self.device_combo.currentText() not in {"cuda", "cpu"}:
             errors.append("Chatterbox device must be 'cuda' or 'cpu'.")

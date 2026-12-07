@@ -511,11 +511,29 @@ class JobOrchestrator:
 
 def _engine_binding_key(plugin: TtsEnginePlugin, snapshot: EngineSnapshot) -> str:
     if not plugin.is_local:
-        return snapshot.engine_id
-    # Local engines must reload if model, device, or worker configuration changes.
+        # Cloud engines must rebind if voice/language or synthesis parameters change.
+        cloud_relevant = {
+            k: snapshot.config.get(k)
+            for k in ("voice", "language", "rate", "pitch", "volume", "concurrency")
+            if k in snapshot.config
+        }
+        if not cloud_relevant:
+            return snapshot.engine_id
+        return f"{snapshot.engine_id}:{json.dumps(cloud_relevant, sort_keys=True, default=str)}"
+    # Local engines must reload if model, device, language, or worker configuration changes.
     relevant = {
         k: snapshot.config.get(k)
-        for k in ("model_path", "model_dir", "device", "use_cuda", "workers", "language_id")
+        for k in (
+            "model_path",
+            "model_dir",
+            "weights_dir",
+            "voice",
+            "device",
+            "use_cuda",
+            "workers",
+            "language_id",
+            "language",
+        )
         if k in snapshot.config
     }
     return f"{snapshot.engine_id}:{json.dumps(relevant, sort_keys=True, default=str)}"

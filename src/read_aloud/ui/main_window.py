@@ -171,8 +171,8 @@ class MainWindow(QMainWindow):
         self.select_file_btn.setProperty("variant", "compact")
         self.active_file_label = ElidedLabel("No TXT file selected")
         self.active_file_label.setProperty("role", "mono")
-        file_row.addWidget(self.select_file_btn)
         file_row.addWidget(self.active_file_label, 1)
+        file_row.addWidget(self.select_file_btn)
         _add_form_row(source_form, "Input file:", file_row_widget)
 
         # Output filename
@@ -199,8 +199,8 @@ class MainWindow(QMainWindow):
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.format_combo.setMinimumContentsLength(16)
-        self.format_combo.addItem("MP3 (128k mono)", ExportFormat.MP3)
-        self.format_combo.addItem("WAV (PCM 16-bit)", ExportFormat.WAV)
+        self.format_combo.addItem("MP3", ExportFormat.MP3)
+        self.format_combo.addItem("WAV", ExportFormat.WAV)
         _add_form_row(source_form, "Format:", self.format_combo)
 
         content_layout.addLayout(source_form)

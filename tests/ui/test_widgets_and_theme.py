@@ -138,6 +138,8 @@ def test_hybrid_weights_widget_download_and_local_dir_validation(qtbot, tmp_path
 
     assert not widget.is_valid
     assert not widget.progress_bar.isVisible()
+    assert not hasattr(widget, "select_dir_button")
+    assert widget.download_button.isVisible()
 
     # In-app download progress and cancel
     with qtbot.waitSignal(widget.download_requested, timeout=1000):

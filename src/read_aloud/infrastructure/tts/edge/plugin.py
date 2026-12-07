@@ -6,41 +6,8 @@ import re
 from pathlib import Path
 from typing import Any, Final
 
+from read_aloud.infrastructure.tts.edge.catalog import EDGE_SUPPORTED_LANGUAGES
 from read_aloud.infrastructure.tts.edge.pipeline import EdgePipeline
-
-EDGE_SUPPORTED_LANGUAGES: Final[tuple[str, ...]] = (
-    "ar",
-    "bg",
-    "ca",
-    "cs",
-    "da",
-    "de",
-    "el",
-    "en",
-    "es",
-    "fi",
-    "fr",
-    "he",
-    "hi",
-    "hu",
-    "it",
-    "ja",
-    "ko",
-    "ms",
-    "nl",
-    "no",
-    "pl",
-    "pt",
-    "ro",
-    "ru",
-    "sk",
-    "sv",
-    "sw",
-    "tr",
-    "uk",
-    "vi",
-    "zh",
-)
 
 MIN_CONCURRENCY: Final[int] = 1
 MAX_CONCURRENCY: Final[int] = 5

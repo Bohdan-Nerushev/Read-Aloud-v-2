@@ -37,6 +37,16 @@ CHATTERBOX_SUPPORTED_LANGUAGES: Final[tuple[str, ...]] = (
     "zh",
 )
 
+# Ordered target languages for UI that Chatterbox Multilingual actually supports (excludes 'uk').
+CHATTERBOX_UI_LANGUAGE_NAMES: Final[dict[str, str]] = {
+    "en": "English",
+    "de": "German",
+    "ru": "Russian",
+    "fr": "French",
+    "es": "Spanish",
+    "it": "Italian",
+}
+
 _DEVICE_RE = re.compile(r"^(cpu|cuda(:\d+)?)$")
 
 
@@ -73,7 +83,8 @@ class ChatterboxPlugin:
     def validate_config(self, config: dict[str, Any]) -> list[str]:
         errors: list[str] = []
 
-        language_id = str(config.get("language_id", "en")).strip().lower()
+        raw_lang = config.get("language_id") or config.get("language") or "en"
+        language_id = str(raw_lang).strip().lower()
         if language_id not in CHATTERBOX_SUPPORTED_LANGUAGES:
             errors.append(
                 f"Chatterbox does not support language '{language_id}'. "

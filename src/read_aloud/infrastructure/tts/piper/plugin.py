@@ -6,44 +6,24 @@ from pathlib import Path
 from typing import Any, Final
 
 from read_aloud.infrastructure.tts.gpu_lock import GLOBAL_GPU_LOCK, SingleGpuSlotLock
+from read_aloud.infrastructure.tts.piper.catalog import PIPER_SUPPORTED_LANGUAGES
 from read_aloud.infrastructure.tts.piper.pipeline import PiperPipeline
 from read_aloud.infrastructure.xdg import XdgPaths
 
-PIPER_SUPPORTED_LANGUAGES: Final[tuple[str, ...]] = (
-    "ar",
-    "bg",
-    "ca",
-    "cs",
-    "da",
-    "de",
-    "el",
-    "en",
-    "es",
-    "fi",
-    "fr",
-    "hi",
-    "hu",
-    "is",
-    "it",
-    "ka",
-    "kk",
-    "nl",
-    "no",
-    "pl",
-    "pt",
-    "ro",
-    "ru",
-    "sk",
-    "sv",
-    "sw",
-    "tr",
-    "uk",
-    "vi",
-    "zh",
-)
-
 MIN_WORKERS: Final[int] = 2
 MAX_WORKERS: Final[int] = 4
+
+
+def resolve_piper_model_path(config: dict[str, Any]) -> str:
+    """Resolve Piper .onnx model_path from explicit model_path or weights_dir + voice."""
+    explicit = str(config.get("model_path") or "").strip()
+    if explicit:
+        return explicit
+    weights_dir = str(config.get("weights_dir") or "").strip()
+    voice = str(config.get("voice") or "").strip()
+    if weights_dir and voice:
+        return str(Path(weights_dir) / f"{voice}.onnx")
+    return ""
 
 
 class PiperPlugin:
@@ -78,8 +58,8 @@ class PiperPlugin:
 
     def validate_config(self, config: dict[str, Any]) -> list[str]:
         errors: list[str] = []
-        model_path = config.get("model_path")
-        if not model_path or not str(model_path).strip():
+        model_path = resolve_piper_model_path(config)
+        if not model_path:
             errors.append("Piper requires a non-empty 'model_path' (.onnx voice file).")
 
         workers = config.get("workers", MIN_WORKERS)
@@ -114,8 +94,12 @@ class PiperPlugin:
 
     def create_pipeline(self, config: dict[str, Any], workspace: Path) -> PiperPipeline:
         py_exec = self._resolve_python(config)
+        resolved_cfg = dict(config)
+        model_path = resolve_piper_model_path(resolved_cfg)
+        if model_path:
+            resolved_cfg["model_path"] = model_path
         return PiperPipeline(
-            config=config,
+            config=resolved_cfg,
             workspace=workspace,
             python_executable=py_exec,
             gpu_lock=self._gpu_lock,

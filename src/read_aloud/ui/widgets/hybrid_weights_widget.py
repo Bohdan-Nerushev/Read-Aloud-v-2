@@ -7,7 +7,6 @@ from pathlib import Path
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QFileDialog,
     QHBoxLayout,
     QLabel,
     QProgressBar,
@@ -63,12 +62,9 @@ class HybridWeightsWidget(QWidget):
         self.cancel_download_button = QPushButton("Cancel")
         self.cancel_download_button.setProperty("variant", "danger")
         self.cancel_download_button.hide()
-        self.select_dir_button = QPushButton("Select Local Dir...")
-        self.select_dir_button.setProperty("variant", "compact")
 
         buttons.addWidget(self.download_button, 1)
         buttons.addWidget(self.cancel_download_button)
-        buttons.addWidget(self.select_dir_button, 1)
         root.addLayout(buttons)
 
         self.progress_bar = QProgressBar()
@@ -90,7 +86,6 @@ class HybridWeightsWidget(QWidget):
 
         self.download_button.clicked.connect(self._on_download_clicked)
         self.cancel_download_button.clicked.connect(self._on_cancel_clicked)
-        self.select_dir_button.clicked.connect(self._on_select_dir_clicked)
 
     @property
     def weights_dir(self) -> Path | None:
@@ -126,7 +121,6 @@ class HybridWeightsWidget(QWidget):
         self.progress_bar.setValue(0)
         self.progress_bar.show()
         self.download_button.setEnabled(False)
-        self.select_dir_button.setEnabled(False)
         self.cancel_download_button.show()
         self._set_status_text("Downloading model weights...", role="secondary")
 
@@ -154,7 +148,6 @@ class HybridWeightsWidget(QWidget):
         self.progress_bar.hide()
         self.cancel_download_button.hide()
         self.download_button.setEnabled(True)
-        self.select_dir_button.setEnabled(True)
 
     def _on_download_clicked(self) -> None:
         self.start_download()
@@ -164,12 +157,6 @@ class HybridWeightsWidget(QWidget):
         self._end_download_ui()
         self._set_status_text("Download cancelled", role="secondary")
         self.download_cancelled.emit()
-
-    def _on_select_dir_clicked(self) -> None:
-        start_dir = str(self._weights_dir) if self._weights_dir else ""
-        chosen = QFileDialog.getExistingDirectory(self, self._dialog_title, start_dir)
-        if chosen:
-            self.set_weights_dir(Path(chosen))
 
     def _set_validation_state(self, valid: bool, message: str, *, role: str) -> None:
         changed = valid != self._is_valid

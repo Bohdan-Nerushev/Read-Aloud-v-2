@@ -142,6 +142,15 @@ def test_main_window_layout_geometry_no_clipping_and_visual_regression(
         [window.global_pause_btn, window.model_status_pill],
     )
 
+    # Input file button must appear AFTER the file path label (matching Output dir row)
+    file_label_x = window.active_file_label.mapTo(window, window.active_file_label.rect().topLeft()).x()
+    select_btn_x = window.select_file_btn.mapTo(window, window.select_file_btn.rect().topLeft()).x()
+    assert file_label_x < select_btn_x, "Select TXT button must be placed after the file path"
+
+    # Export format dropdown must display clean format names without technical suffixes
+    format_items = [window.format_combo.itemText(i) for i in range(window.format_combo.count())]
+    assert format_items == ["MP3", "WAV"]
+
     # All combo boxes must use AdjustToMinimumContentsLengthWithIcon
     for combo in window.findChildren(QComboBox):
         assert (

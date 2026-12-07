@@ -39,6 +39,22 @@ def test_piper_panel_bounds_validation_and_no_chunk_override(qtbot, tmp_path: Pa
     assert panel.workers_spin.value() == 2
     assert panel.validate(), "Piper panel must require weights directory"
 
+    piper_langs = tuple(
+        panel.language_combo.itemData(i) for i in range(panel.language_combo.count())
+    )
+    assert piper_langs == ("en", "uk", "de", "ru", "fr", "es", "it")
+    assert panel.voice_combo.currentText() == "Ukrainian-(uk_UA-ukrainian_tts-medium)"
+
+    de_idx = panel.language_combo.findData("de")
+    panel.language_combo.setCurrentIndex(de_idx)
+    assert panel.current_language() == "de"
+    assert panel.voice_combo.currentText().startswith("German-(de_")
+    assert panel.current_voice().startswith("de_")
+
+    panel.set_config({"voice": "uk_UA-ukrainian_tts-medium"})
+    assert panel.current_language() == "uk"
+    assert panel.current_voice() == "uk_UA-ukrainian_tts-medium"
+
     weights_dir = tmp_path / "piper_weights"
     weights_dir.mkdir()
     (weights_dir / "uk_UA-ukrainian_tts-medium.onnx").write_bytes(b"onnx")
@@ -51,6 +67,9 @@ def test_piper_panel_bounds_validation_and_no_chunk_override(qtbot, tmp_path: Pa
     panel.noise_spin.setValue(0.50)
 
     cfg = panel.get_config()
+    assert cfg["language"] == "uk"
+    assert cfg["voice"] == "uk_UA-ukrainian_tts-medium"
+    assert cfg["model_path"] == str(weights_dir / "uk_UA-ukrainian_tts-medium.onnx")
     assert cfg["workers"] == 4
     assert cfg["onnx_threads"] == 3
     assert cfg["length_scale"] == 1.15
@@ -59,45 +78,21 @@ def test_piper_panel_bounds_validation_and_no_chunk_override(qtbot, tmp_path: Pa
     _assert_no_chunk_override(panel)
 
 
-def test_chatterbox_panel_23_languages_no_uk_and_no_chunk_override(
+def test_chatterbox_panel_target_languages_no_uk_and_no_chunk_override(
     qtbot, tmp_path: Path
 ) -> None:
     panel = ChatterboxSettingsPanel()
     qtbot.addWidget(panel)
 
-    expected = (
-        "ar",
-        "da",
-        "de",
-        "el",
-        "en",
-        "es",
-        "fi",
-        "fr",
-        "he",
-        "hi",
-        "it",
-        "ja",
-        "ko",
-        "ms",
-        "nl",
-        "no",
-        "pl",
-        "pt",
-        "ru",
-        "sv",
-        "sw",
-        "tr",
-        "zh",
-    )
-    assert len(CHATTERBOX_LANGUAGES) == 23
+    expected = ("en", "de", "ru", "fr", "es", "it")
     assert CHATTERBOX_LANGUAGES == expected
     assert "uk" not in CHATTERBOX_LANGUAGES
 
     combo_langs = tuple(
-        panel.language_combo.itemText(i) for i in range(panel.language_combo.count())
+        panel.language_combo.itemData(i) for i in range(panel.language_combo.count())
     )
     assert combo_langs == expected
+    assert panel.language_combo.currentText() == "English-(en)"
     assert [panel.device_combo.itemText(i) for i in range(panel.device_combo.count())] == [
         "cuda",
         "cpu",
@@ -110,16 +105,34 @@ def test_chatterbox_panel_23_languages_no_uk_and_no_chunk_override(
     panel.weights_widget.set_weights_dir(weights_dir)
     assert panel.validate() == []
 
+    de_idx = panel.language_combo.findData("de")
+    panel.language_combo.setCurrentIndex(de_idx)
     panel.set_device("cpu")
     cfg = panel.get_config()
     assert cfg["device"] == "cpu"
-    assert cfg["language"] == "en"
+    assert cfg["language"] == "de"
+    assert cfg["language_id"] == "de"
+    assert cfg["model_dir"] == str(weights_dir)
     _assert_no_chunk_override(panel)
 
 
 def test_edge_panel_concurrency_1_to_5_default_3_and_no_chunk_override(qtbot) -> None:
     panel = EdgeSettingsPanel()
     qtbot.addWidget(panel)
+
+    edge_langs = tuple(
+        panel.language_combo.itemData(i) for i in range(panel.language_combo.count())
+    )
+    assert edge_langs == ("en", "uk", "de", "ru", "fr", "es", "it")
+    assert panel.current_language() == "uk"
+    assert panel.voice_combo.currentText() == "Ukrainian-(uk-UA-OstapNeural)"
+    assert panel.current_voice() == "uk-UA-OstapNeural"
+
+    de_idx = panel.language_combo.findData("de")
+    panel.language_combo.setCurrentIndex(de_idx)
+    assert panel.current_language() == "de"
+    assert panel.voice_combo.currentText() == "German-(de-DE-ChristophNeural)"
+    assert panel.current_voice() == "de-DE-ChristophNeural"
 
     assert panel.concurrency_spin.minimum() == 1
     assert panel.concurrency_spin.maximum() == 5
@@ -131,6 +144,8 @@ def test_edge_panel_concurrency_1_to_5_default_3_and_no_chunk_override(qtbot) ->
     panel.pitch_spin.setValue(-5)
     panel.volume_spin.setValue(0)
     cfg = panel.get_config()
+    assert cfg["language"] == "de"
+    assert cfg["voice"] == "de-DE-ChristophNeural"
     assert cfg["concurrency"] == 5
     assert cfg["rate"] == "+10%"
     assert cfg["pitch"] == "-5Hz"
