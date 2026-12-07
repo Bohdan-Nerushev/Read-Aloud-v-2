@@ -9,11 +9,13 @@ import platform
 import subprocess
 import sys
 import tarfile
+import tomllib
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+CURRENT_TAG = f"v{tomllib.loads((REPO_ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version']}"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 ALL_SCRIPTS = (
     SCRIPTS_DIR / "install.sh",
@@ -132,7 +134,7 @@ def test_install_sandboxed_skip_venvs(tmp_path: Path) -> None:
     assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
 
     opt_dir = home / ".local" / "opt" / "read-aloud-v2"
-    release_dir = opt_dir / "releases" / "v0.1.0"
+    release_dir = opt_dir / "releases" / CURRENT_TAG
     current_link = opt_dir / "current"
     launcher = home / ".local" / "bin" / "read-aloud-v2"
     desktop = home / ".local" / "share" / "applications" / "read-aloud-v2.desktop"
@@ -218,7 +220,7 @@ def test_update_rolls_back_symlink_and_state_db_on_failed_smoke_test(tmp_path: P
     assert install_res.returncode == 0, install_res.stderr
 
     opt_dir = home / ".local" / "opt" / "read-aloud-v2"
-    original_release = (opt_dir / "releases" / "v0.1.0").resolve()
+    original_release = (opt_dir / "releases" / CURRENT_TAG).resolve()
 
     state_db = home / ".local" / "state" / "read-aloud-v2" / "state.db"
     state_db.write_bytes(b"original-db-bytes")
