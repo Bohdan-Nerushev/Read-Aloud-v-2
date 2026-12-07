@@ -9,8 +9,18 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import QLayout, QPushButton, QSizePolicy
 
 from read_aloud.domain.configs import ExportFormat
-from read_aloud.domain.models import EngineSnapshot, Job, JobStatus, RuntimeMetrics
-from read_aloud.ui.dialogs import CancelJobDialog, LocalModelMetricsDialog
+from read_aloud.domain.models import (
+    EngineSnapshot,
+    Job,
+    JobStatus,
+    RuntimeMetrics,
+    SystemResources,
+)
+from read_aloud.ui.dialogs import (
+    CancelJobDialog,
+    EngineRequirementsDialog,
+    LocalModelMetricsDialog,
+)
 from read_aloud.ui.styles import ICONS_DIR, THEME_TOKENS, load_dark_workstation_qss
 from read_aloud.ui.widgets import (
     JOB_CARD_ITEM_SIZE,
@@ -95,6 +105,7 @@ def test_model_status_pill_reflects_active_and_inactive_metrics(qtbot) -> None:
     pill = ModelStatusPill()
     qtbot.addWidget(pill)
 
+    assert not pill.icon().isNull(), "ModelStatusPill must display a gear icon"
     assert not pill.is_active
     assert "Not active" in pill.text()
     assert pill.property("active") == "false"
@@ -140,35 +151,58 @@ def test_hybrid_weights_widget_download_and_local_dir_validation(qtbot, tmp_path
     assert not widget.is_valid
     assert not widget.progress_bar.isVisible()
     assert not hasattr(widget, "select_dir_button")
-    assert widget.path_label.full_text() == "Not downloaded"
+    assert not hasattr(widget, "path_label")
+    assert widget.status_indicator.text() == ""
+    assert widget.indicator_state == "empty"
     assert widget.download_button.isVisible()
     assert not widget.delete_button.isVisible()
+    assert not widget.status_label.isVisible()
 
-    # In-app download progress and cancel
+    # In-app download progress and cancel: only Cancel visible (no Download/Delete overlap)
     with qtbot.waitSignal(widget.download_requested, timeout=1000):
         widget.download_button.click()
     assert widget.is_downloading
     assert widget.progress_bar.isVisible()
-    widget.set_download_progress(65)
+    assert not widget.download_button.isVisible()
+    assert not widget.delete_button.isVisible()
+    assert widget.cancel_download_button.isVisible()
+    widget.set_download_progress(65, "Downloading uk_UA-ukrainian_tts-medium.onnx (1/2) — 29.1/63.2 MB")
     assert widget.progress_bar.value() == 65
+    assert widget.status_label.isVisible()
 
     with qtbot.waitSignal(widget.download_cancelled, timeout=1000):
         widget.cancel_download_button.click()
     assert not widget.is_downloading
     assert not widget.progress_bar.isVisible()
+    assert not widget.status_label.isVisible()
+    assert widget.status_indicator.text() == ""
+    assert widget.indicator_state == "empty"
 
-    # Empty dir is rejected
+    # Download failure shows red ✗ indicator
+    widget.start_download()
+    widget.fail_download("Network timeout")
+    assert not widget.is_valid
+    assert widget.status_indicator.text() == "✗"
+    assert widget.indicator_state == "error"
+    assert "Network timeout" in widget.status_indicator.toolTip()
+
+    # Empty dir is rejected with ✗ when report_missing_as_error=True
     empty_dir = tmp_path / "empty_weights"
     empty_dir.mkdir()
     assert widget.set_weights_dir(empty_dir) is False
     assert not widget.is_valid
+    assert widget.status_indicator.text() == "✗"
 
-    # Non-empty dir is accepted
+    # Non-empty dir is accepted with green ✓ and no path displayed
     valid_dir = tmp_path / "valid_weights"
     valid_dir.mkdir()
     (valid_dir / "model.onnx").write_bytes(b"weights")
     assert widget.set_weights_dir(valid_dir) is True
     assert widget.is_valid
+    assert widget.status_indicator.text() == "✓"
+    assert widget.indicator_state == "success"
+    assert not widget.status_label.isVisible()
+    assert widget.delete_button.isVisible()
 
 
 def test_metrics_dialog_escaped_ampersand_and_live_unload(qtbot) -> None:
@@ -181,25 +215,81 @@ def test_metrics_dialog_escaped_ampersand_and_live_unload(qtbot) -> None:
         active_workers=3,
         uptime_sec=42.0,
     )
-    dialog = LocalModelMetricsDialog(active_metrics)
+    sys_resources = SystemResources(
+        cpu_percent=18.5,
+        cpu_cores_physical=8,
+        cpu_cores_logical=16,
+        cpu_freq_mhz=3200.0,
+        load_avg_1m=1.25,
+        cpu_temp_c=54.0,
+        ram_used_gb=8.4,
+        ram_total_gb=32.0,
+        ram_available_gb=23.6,
+        ram_percent=26.2,
+        swap_used_gb=0.0,
+        swap_total_gb=8.0,
+        swap_percent=0.0,
+        gpu_name="NVIDIA RTX A1000 6GB",
+        gpu_util_percent=12.0,
+        gpu_vram_used_mb=512.0,
+        gpu_vram_total_mb=6144.0,
+        gpu_temp_c=58.0,
+        disk_free_gb=42.5,
+        disk_total_gb=500.0,
+        disk_percent=91.5,
+    )
+    dialog = LocalModelMetricsDialog(active_metrics, sys_resources)
     qtbot.addWidget(dialog)
     dialog.show()
 
+    # Dialog must be enlarged to house runtime + live host resource telemetry
+    assert dialog.minimumWidth() >= 580
+    assert dialog.minimumHeight() >= 500
+
     # Literal ampersand MUST be escaped as && in QPushButton text.
     assert dialog.unload_button.text() == "Unload Model && Free Memory"
+    assert dialog.unload_button.isVisible()
     assert dialog.unload_button.isEnabled()
     assert dialog.ram_value.text() == "245.5 MB"
     assert dialog.vram_value.text() == "0 MiB"
     assert dialog.workers_value.text() == "3"
+    assert "18.5%" in dialog.sys_cpu_value.text()
+    assert "8.4 / 32.0 GB" in dialog.sys_ram_value.text()
+    assert "NVIDIA RTX A1000" in dialog.sys_gpu_value.text()
+    assert "512 / 6144 MiB" in dialog.sys_gpu_vram_value.text()
+    assert "42.5 GB free" in dialog.sys_disk_value.text()
 
     with qtbot.waitSignal(dialog.unload_requested, timeout=1000):
         dialog.unload_button.click()
 
+    # When model is not active, Unload Model button MUST be hidden
     dialog.update_metrics(RuntimeMetrics(status="not_active"))
     assert dialog.status_value.text() == "Not active"
     assert dialog.ram_value.text() == "0.0 MB"
     assert dialog.vram_value.text() == "0 MiB"
-    assert not dialog.unload_button.isEnabled()
+    assert not dialog.unload_button.isVisible()
+
+    # Unavailable system metrics must render cleanly as N/A
+    dialog.update_system_resources(SystemResources())
+    assert dialog.sys_cpu_value.text() == "N/A"
+    assert dialog.sys_ram_value.text() == "N/A"
+    assert "N/A" in dialog.sys_gpu_value.text()
+    assert dialog.sys_gpu_vram_value.text() == "N/A"
+    assert dialog.sys_disk_value.text() == "N/A"
+    assert dialog.sys_temp_value.text() == "N/A"
+
+
+def test_engine_requirements_dialog_renders_rows_and_note(qtbot) -> None:
+    dialog = EngineRequirementsDialog(
+        "Piper TTS — System Requirements",
+        (("Compute", "CPU only"), ("RAM", "2 GB+ recommended")),
+        note="Offline synthesis.",
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog.windowTitle() == "Piper TTS — System Requirements"
+    assert dialog.row_labels["Compute"].text() == "CPU only"
+    assert dialog.note_label.isVisible()
 
 
 def test_cancel_job_dialog_safe_default_focus_and_fixed_size(qtbot) -> None:

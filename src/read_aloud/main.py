@@ -176,6 +176,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             control_use_case=container.control_use_case,
             reorder_use_case=container.reorder_use_case,
             model_downloader=container.model_downloader,
+            monitor=container.monitor,
         )
         window = MainWindow(presenter=presenter, registry=ui_registry)
         app.aboutToQuit.connect(container.close)

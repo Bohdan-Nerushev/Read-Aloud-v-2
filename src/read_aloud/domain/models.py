@@ -104,3 +104,33 @@ class RuntimeMetrics:
     active_workers: int = 0
     uptime_sec: float = 0.0
     idle_policy: str = "ephemeral_zero_retention"
+
+
+@dataclass(frozen=True, slots=True)
+class SystemResources:
+    """Live host resource snapshot collected without elevated privileges.
+
+    Unavailable metrics are represented explicitly as ``None`` rather than 0.
+    """
+
+    cpu_percent: float | None = None
+    cpu_cores_physical: int | None = None
+    cpu_cores_logical: int | None = None
+    cpu_freq_mhz: float | None = None
+    load_avg_1m: float | None = None
+    cpu_temp_c: float | None = None
+    ram_used_gb: float | None = None
+    ram_total_gb: float | None = None
+    ram_available_gb: float | None = None
+    ram_percent: float | None = None
+    swap_used_gb: float | None = None
+    swap_total_gb: float | None = None
+    swap_percent: float | None = None
+    gpu_name: str | None = None
+    gpu_util_percent: float | None = None
+    gpu_vram_used_mb: float | None = None
+    gpu_vram_total_mb: float | None = None
+    gpu_temp_c: float | None = None
+    disk_free_gb: float | None = None
+    disk_total_gb: float | None = None
+    disk_percent: float | None = None

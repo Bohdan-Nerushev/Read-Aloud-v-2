@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
@@ -9,6 +10,16 @@ from PySide6.QtWidgets import QAbstractItemView, QComboBox, QFormLayout, QLabel,
 
 
 DEFAULT_COMBO_MAX_VISIBLE_ITEMS: int = 10
+
+
+@dataclass(frozen=True, slots=True)
+class EngineRequirementsInfo:
+    """Verified hardware and runtime requirements metadata for an engine panel."""
+
+    title: str
+    tooltip: str
+    rows: tuple[tuple[str, str], ...]
+    note: str = ""
 
 
 def configure_combo_box(
@@ -36,6 +47,7 @@ class EngineSettingsPanel(QWidget):
 
     engine_id: str = ""
     display_name: str = ""
+    is_local: bool = False
     config_changed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -66,3 +78,7 @@ class EngineSettingsPanel(QWidget):
     def validate(self) -> list[str]:
         """Return validation error messages (empty list if valid)."""
         return []
+
+    def system_requirements_info(self) -> EngineRequirementsInfo | None:
+        """Return engine system requirements metadata if applicable (local models)."""
+        return None

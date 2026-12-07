@@ -120,6 +120,34 @@ def build_chatterbox_manifest(
     )
 
 
+def missing_piper_voice_files(target_dir: Path, voice: str) -> tuple[str, ...]:
+    """Return required Piper voice filenames missing or empty in target_dir."""
+    clean_voice = voice.strip()
+    if not clean_voice:
+        return ()
+    required = (f"{clean_voice}.onnx", f"{clean_voice}.onnx.json")
+    if not target_dir.is_dir():
+        return required
+    missing: list[str] = []
+    for fname in required:
+        candidate = target_dir / fname
+        if not candidate.is_file() or candidate.stat().st_size <= 0:
+            missing.append(fname)
+    return tuple(missing)
+
+
+def missing_chatterbox_files(target_dir: Path) -> tuple[str, ...]:
+    """Return required Chatterbox shared multilingual filenames missing or empty in target_dir."""
+    if not target_dir.is_dir():
+        return CHATTERBOX_MODEL_FILES
+    missing: list[str] = []
+    for fname in CHATTERBOX_MODEL_FILES:
+        candidate = target_dir / fname
+        if not candidate.is_file() or candidate.stat().st_size <= 0:
+            missing.append(fname)
+    return tuple(missing)
+
+
 def _safe_target_path(target_dir: Path, filename: str) -> Path:
     """Resolve filename strictly inside target_dir, rejecting traversal or subdirectories."""
     if not filename or "/" in filename or "\\" in filename or filename in {".", ".."}:
@@ -213,6 +241,7 @@ class TrustedModelDownloader:
         self._lock = threading.Lock()
         self._cancel_events: dict[str, threading.Event] = {}
         self._threads: dict[str, threading.Thread] = {}
+        self._active_targets: dict[str, str] = {}
 
     @property
     def models_dir(self) -> Path:
@@ -244,6 +273,13 @@ class TrustedModelDownloader:
         with self._lock:
             thread = self._threads.get(engine_id)
             return thread is not None and thread.is_alive()
+
+    def active_download_target(self, engine_id: str) -> str | None:
+        with self._lock:
+            thread = self._threads.get(engine_id)
+            if thread is None or not thread.is_alive():
+                return None
+            return self._active_targets.get(engine_id)
 
     def cancel_download(self, engine_id: str) -> None:
         with self._lock:
@@ -278,6 +314,7 @@ class TrustedModelDownloader:
             return
 
         cancel_event = threading.Event()
+        target_label = str(options.get("voice", "")).strip() if engine_id == "piper" else "shared"
         thread = threading.Thread(
             target=self._run_download,
             args=(engine_id, target_dir, files, cancel_event, on_progress, on_finished, on_failed),
@@ -287,6 +324,7 @@ class TrustedModelDownloader:
         with self._lock:
             self._cancel_events[engine_id] = cancel_event
             self._threads[engine_id] = thread
+            self._active_targets[engine_id] = target_label
         thread.start()
 
     def _resolve_plan(
@@ -357,6 +395,7 @@ class TrustedModelDownloader:
                 if self._cancel_events.get(engine_id) is cancel_event:
                     self._cancel_events.pop(engine_id, None)
                     self._threads.pop(engine_id, None)
+                    self._active_targets.pop(engine_id, None)
 
     def _download_single_file(
         self,

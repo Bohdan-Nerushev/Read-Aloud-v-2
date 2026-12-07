@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+from read_aloud.infrastructure.models.downloader import CHATTERBOX_MODEL_FILES
 from read_aloud.ui.engine_panels import (
     CHATTERBOX_LANGUAGES,
     ChatterboxSettingsPanel,
@@ -57,9 +58,19 @@ def test_piper_panel_bounds_validation_and_no_chunk_override(qtbot, tmp_path: Pa
 
     weights_dir = tmp_path / "piper_weights"
     weights_dir.mkdir()
+    # Missing .onnx.json must be rejected
     (weights_dir / "uk_UA-ukrainian_tts-medium.onnx").write_bytes(b"onnx")
-    panel.weights_widget.set_weights_dir(weights_dir)
+    assert panel.weights_widget.set_weights_dir(weights_dir) is False
+    assert panel.validate()
+
+    # Both .onnx and .onnx.json present -> valid
+    (weights_dir / "uk_UA-ukrainian_tts-medium.onnx.json").write_text("{}", encoding="utf-8")
+    assert panel.weights_widget.set_weights_dir(weights_dir) is True
     assert panel.validate() == []
+    assert panel.is_local is True
+    req_info = panel.system_requirements_info()
+    assert req_info is not None
+    assert "Piper" in req_info.title
 
     panel.workers_spin.setValue(4)
     panel.onnx_threads_spin.setValue(3)
@@ -101,9 +112,20 @@ def test_chatterbox_panel_target_languages_no_uk_and_no_chunk_override(
     assert panel.validate(), "Chatterbox panel must require weights directory"
     weights_dir = tmp_path / "chatterbox_weights"
     weights_dir.mkdir()
+    # Partial Chatterbox directory (1 of 6 files) must be rejected
     (weights_dir / "t3_mtl23ls_v2.safetensors").write_bytes(b"safetensors")
-    panel.weights_widget.set_weights_dir(weights_dir)
+    assert panel.weights_widget.set_weights_dir(weights_dir) is False
+    assert panel.validate()
+
+    # All 6 shared multilingual files present -> valid across any language
+    for fname in CHATTERBOX_MODEL_FILES:
+        (weights_dir / fname).write_bytes(b"weights")
+    assert panel.weights_widget.set_weights_dir(weights_dir) is True
     assert panel.validate() == []
+    assert panel.is_local is True
+    req_info = panel.system_requirements_info()
+    assert req_info is not None
+    assert "Chatterbox" in req_info.title
 
     de_idx = panel.language_combo.findData("de")
     panel.language_combo.setCurrentIndex(de_idx)
@@ -138,6 +160,8 @@ def test_edge_panel_concurrency_1_to_5_default_3_and_no_chunk_override(qtbot) ->
     assert panel.concurrency_spin.maximum() == 5
     assert panel.concurrency_spin.value() == 3
     assert panel.validate() == []
+    assert panel.is_local is False
+    assert panel.system_requirements_info() is None
 
     panel.concurrency_spin.setValue(5)
     panel.rate_spin.setValue(10)

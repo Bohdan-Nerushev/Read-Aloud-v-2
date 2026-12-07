@@ -293,3 +293,139 @@ def test_main_entrypoint_bootstraps_window_cleanly(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, f"stderr:\n{result.stderr}\nstdout:\n{result.stdout}"
+
+
+def test_pause_all_visibility_tracks_active_jobs(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    # Hidden initially when there are no jobs
+    assert not window.global_pause_btn.isVisible()
+
+    # Visible when there is an active job (QUEUED / RUNNING / PAUSED)
+    active_job = Job(
+        id="01J00000000000000000000101",
+        source_path=Path("/books/ch1.txt"),
+        source_name="ch1.txt",
+        output_name="ch1",
+        output_dir=Path("final"),
+        export_format=ExportFormat.MP3,
+        engine_snapshot=EngineSnapshot("piper", "Piper TTS (Local CPU)"),
+        status=JobStatus.RUNNING,
+        total_chunks=10,
+        completed_chunks=3,
+    )
+    window.presenter.emit_jobs_updated([active_job])
+    qtbot.wait(30)
+    assert window.global_pause_btn.isVisible()
+
+    # Clicking Pause All toggles to Resume All and keeps button visible while paused
+    window.global_pause_btn.click()
+    qtbot.wait(30)
+    assert window.global_pause_btn.text() == "Resume All"
+    assert window.global_pause_btn.isVisible()
+
+    # Once all jobs finish (COMPLETED / CANCELLED / FAILED), button hides and resets text
+    completed_job = Job(
+        id=active_job.id,
+        source_path=active_job.source_path,
+        source_name=active_job.source_name,
+        output_name=active_job.output_name,
+        output_dir=active_job.output_dir,
+        export_format=active_job.export_format,
+        engine_snapshot=active_job.engine_snapshot,
+        status=JobStatus.COMPLETED,
+        total_chunks=10,
+        completed_chunks=10,
+    )
+    window.presenter.emit_job_updated(completed_job)
+    qtbot.wait(30)
+    assert not window.global_pause_btn.isVisible()
+    assert window.global_pause_btn.text() == "Pause All"
+
+
+def test_local_model_pill_and_info_button_visibility_per_engine(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    # Piper: Local Model pill (with gear icon) and info button visible
+    window.select_engine("piper")
+    assert window.model_status_pill.isVisible()
+    assert not window.model_status_pill.icon().isNull()
+    assert window.engine_info_btn.isVisible()
+    piper_dialog = window.open_requirements_dialog()
+    assert piper_dialog is not None
+    assert "Piper" in piper_dialog.windowTitle()
+    piper_dialog.close()
+
+    # Chatterbox: Local Model pill and info button visible with Chatterbox-specific text
+    window.select_engine("chatterbox")
+    assert window.model_status_pill.isVisible()
+    assert window.engine_info_btn.isVisible()
+    chatterbox_dialog = window.open_requirements_dialog()
+    assert chatterbox_dialog is not None
+    assert "Chatterbox" in chatterbox_dialog.windowTitle()
+    chatterbox_dialog.close()
+
+    # Edge (online): both Local Model pill and info button hidden
+    window.select_engine("edge")
+    assert not window.model_status_pill.isVisible()
+    assert not window.engine_info_btn.isVisible()
+    assert window.open_requirements_dialog() is None
+
+
+@pytest.mark.parametrize(("width", "height"), [(1280, 800), (900, 650)])
+def test_weights_download_layout_no_overlap_or_clipping(
+    qtbot, width: int, height: int
+) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(width, height)
+    window.show()
+    qtbot.waitExposed(window)
+
+    window.select_engine("piper")
+    panel = window.current_engine_panel()
+    assert panel is not None
+    weights_widget = getattr(panel, "weights_widget")
+    weights_widget.start_download()
+    weights_widget.set_download_progress(
+        46,
+        "Downloading uk_UA-ukrainian_tts-medium.onnx (1/2) — 29.1/63.2 MB",
+    )
+    qtbot.wait(50)
+
+    # Only Cancel button is visible during download (Download & Delete hidden)
+    assert not weights_widget.download_button.isVisible()
+    assert not weights_widget.delete_button.isVisible()
+    assert weights_widget.cancel_download_button.isVisible()
+    assert weights_widget.progress_bar.isVisible()
+    assert weights_widget.status_label.isVisible()
+
+    # No overlap between widgets inside HybridWeightsWidget
+    _assert_siblings_non_overlapping(
+        weights_widget,
+        [
+            weights_widget.status_indicator,
+            weights_widget.cancel_download_button,
+            weights_widget.progress_bar,
+            weights_widget.status_label,
+        ],
+    )
+
+    # Status detail label must NOT overlap or be clipped by pinned Add to Queue footer
+    detail_rect = QRect(
+        weights_widget.status_label.mapTo(window, weights_widget.status_label.rect().topLeft()),
+        weights_widget.status_label.size(),
+    )
+    footer_rect = QRect(
+        window.inspector_footer.mapTo(window, window.inspector_footer.rect().topLeft()),
+        window.inspector_footer.size(),
+    )
+    assert not detail_rect.intersects(footer_rect), (
+        f"Download detail clipped by footer at {width}x{height}: {detail_rect} vs {footer_rect}"
+    )

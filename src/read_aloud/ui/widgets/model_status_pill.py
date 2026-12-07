@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QPushButton, QWidget
 
 from read_aloud.domain.models import RuntimeMetrics
+from read_aloud.ui.styles import ICONS_DIR
 
 
 class ModelStatusPill(QPushButton):
@@ -15,6 +17,10 @@ class ModelStatusPill(QPushButton):
         super().__init__(parent)
         self.setObjectName("modelStatusPill")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        gear_path = ICONS_DIR / "gear.svg"
+        if gear_path.is_file():
+            self.setIcon(QIcon(str(gear_path)))
+            self.setIconSize(QSize(14, 14))
         self._metrics = RuntimeMetrics()
         self.update_metrics(self._metrics)
 

@@ -1,16 +1,18 @@
-"""Local model weights manager widget: download, progress/cancel, and delete."""
+"""Local model weights manager widget: status indicator, download/cancel, and delete."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -18,8 +20,10 @@ from PySide6.QtWidgets import (
 from read_aloud.ui.widgets.elided_label import ElidedLabel
 
 WeightsValidator = Callable[[Path], tuple[bool, str]]
+IndicatorState = Literal["empty", "success", "error"]
 
-EMPTY_WEIGHTS_LABEL = "Not downloaded"
+INDICATOR_SUCCESS = "✓"
+INDICATOR_ERROR = "✗"
 
 
 def _default_validator(path: Path) -> tuple[bool, str]:
@@ -48,11 +52,13 @@ class HybridWeightsWidget(QWidget):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("hybridWeightsWidget")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self._validator: WeightsValidator = validator or _default_validator
         self._dialog_title = dialog_title
         self._weights_dir: Path | None = None
         self._is_valid = False
         self._is_downloading = False
+        self._indicator_state: IndicatorState = "empty"
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -60,9 +66,14 @@ class HybridWeightsWidget(QWidget):
 
         top_row = QHBoxLayout()
         top_row.setContentsMargins(0, 0, 0, 0)
-        top_row.setSpacing(6)
-        self.path_label = ElidedLabel(EMPTY_WEIGHTS_LABEL)
-        self.path_label.setProperty("role", "mono")
+        top_row.setSpacing(8)
+
+        self.status_indicator = QLabel("")
+        self.status_indicator.setObjectName("weightsStatusIndicator")
+        self.status_indicator.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_indicator.setFixedWidth(22)
+        self.status_indicator.setProperty("role", "secondary")
+
         self.download_button = QPushButton("Download Weights")
         self.download_button.setProperty("variant", "compact")
         self.delete_button = QPushButton("Delete Weights")
@@ -72,10 +83,11 @@ class HybridWeightsWidget(QWidget):
         self.cancel_download_button.setProperty("variant", "danger")
         self.cancel_download_button.hide()
 
-        top_row.addWidget(self.path_label, 1)
-        top_row.addWidget(self.download_button)
-        top_row.addWidget(self.delete_button)
-        top_row.addWidget(self.cancel_download_button)
+        top_row.addWidget(self.status_indicator, 0)
+        top_row.addStretch(1)
+        top_row.addWidget(self.download_button, 0)
+        top_row.addWidget(self.delete_button, 0)
+        top_row.addWidget(self.cancel_download_button, 0)
         root.addLayout(top_row)
 
         self.progress_bar = QProgressBar()
@@ -83,12 +95,14 @@ class HybridWeightsWidget(QWidget):
         self.progress_bar.setProperty("barVariant", "info")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
+        self.progress_bar.setFixedHeight(14)
         self.progress_bar.hide()
         root.addWidget(self.progress_bar)
 
-        self.status_label = QLabel("Weights not downloaded")
+        self.status_label = ElidedLabel("")
         self.status_label.setProperty("role", "secondary")
-        self.status_label.setWordWrap(True)
+        self.status_label.setMinimumHeight(18)
+        self.status_label.hide()
         root.addWidget(self.status_label)
 
         self.download_button.clicked.connect(self._on_download_clicked)
@@ -107,7 +121,11 @@ class HybridWeightsWidget(QWidget):
     def is_downloading(self) -> bool:
         return self._is_downloading
 
-    def set_weights_dir(self, path: Path | str | None) -> bool:
+    @property
+    def indicator_state(self) -> IndicatorState:
+        return self._indicator_state
+
+    def set_weights_dir(self, path: Path | str | None, *, report_missing_as_error: bool = True) -> bool:
         """Set and validate a local weights directory."""
         if not path:
             self.clear_weights()
@@ -116,65 +134,73 @@ class HybridWeightsWidget(QWidget):
         resolved = Path(path)
         self._weights_dir = resolved
         ok, message = self._validator(resolved)
-        self.path_label.setText(str(resolved) if ok else EMPTY_WEIGHTS_LABEL)
-        self._set_validation_state(ok, message, role="success" if ok else "error")
+        if ok:
+            self._set_validation_state(True, "success", tooltip=message)
+        elif report_missing_as_error:
+            self._set_validation_state(False, "error", tooltip=message)
+        else:
+            self._set_validation_state(False, "empty", tooltip=message)
         self.directory_selected.emit(resolved)
         return ok
 
     def revalidate(self) -> bool:
         """Re-check current weights_dir (e.g. after switching Piper voice)."""
         if self._weights_dir is None:
-            self._sync_action_buttons()
+            self._set_validation_state(False, "empty", tooltip="")
             return False
         ok, message = self._validator(self._weights_dir)
-        self.path_label.setText(str(self._weights_dir) if ok else EMPTY_WEIGHTS_LABEL)
-        self._set_validation_state(ok, message, role="success" if ok else "secondary")
+        state: IndicatorState = "success" if ok else "empty"
+        self._set_validation_state(ok, state, tooltip=message if ok else "")
         return ok
 
-    def clear_weights(self, message: str = "Weights not downloaded") -> None:
-        """Reset widget to unloaded state and restore Download Weights button."""
+    def clear_weights(self, message: str = "") -> None:
+        """Reset widget to not-downloaded state and restore Download Weights button."""
         self._weights_dir = None
-        self.path_label.setText(EMPTY_WEIGHTS_LABEL)
-        self._set_validation_state(False, message, role="secondary")
+        self._set_validation_state(False, "empty", tooltip=message)
 
     def start_download(self) -> None:
         """Transition widget into active download state."""
         self._is_downloading = True
+        self._set_indicator("empty", tooltip="")
         self.progress_bar.setValue(0)
         self.progress_bar.show()
+        self._set_download_detail("Downloading model weights...")
         self._sync_action_buttons()
-        self._set_status_text("Downloading model weights...", role="secondary")
+        self.updateGeometry()
 
     def set_download_progress(self, percent: int, detail: str = "") -> None:
-        """Update download progress bar (0..100)."""
+        """Update download progress bar (0..100) and single-line elided detail."""
         if not self._is_downloading:
             self.start_download()
         clamped = max(0, min(100, int(percent)))
         self.progress_bar.setValue(clamped)
         label = detail.strip() or f"Downloading model weights... {clamped}%"
-        self._set_status_text(label, role="secondary")
+        self._set_download_detail(label)
 
     def finish_download(self, target_dir: Path | str) -> bool:
         """Complete download, hide progress bar, and validate downloaded directory."""
         self._end_download_ui()
-        return self.set_weights_dir(target_dir)
+        return self.set_weights_dir(target_dir, report_missing_as_error=True)
 
     def fail_download(self, reason: str) -> None:
-        """Abort download UI and display failure reason."""
+        """Abort download UI and display error indicator."""
         self._end_download_ui()
-        self._set_validation_state(False, reason, role="error")
+        self._set_validation_state(False, "error", tooltip=reason)
 
     def _end_download_ui(self) -> None:
         self._is_downloading = False
         self.progress_bar.hide()
+        self.status_label.hide()
+        self.status_label.setText("")
         self._sync_action_buttons()
+        self.updateGeometry()
 
     def _sync_action_buttons(self) -> None:
         if self._is_downloading:
             self.delete_button.hide()
-            self.download_button.show()
-            self.download_button.setEnabled(False)
+            self.download_button.hide()
             self.cancel_download_button.show()
+            self.cancel_download_button.setEnabled(True)
         elif self._is_valid:
             self.cancel_download_button.hide()
             self.download_button.hide()
@@ -195,19 +221,38 @@ class HybridWeightsWidget(QWidget):
 
     def _on_cancel_clicked(self) -> None:
         self._end_download_ui()
-        self._set_status_text("Download cancelled", role="secondary")
+        self._set_indicator("empty", tooltip="")
         self.download_cancelled.emit()
 
-    def _set_validation_state(self, valid: bool, message: str, *, role: str) -> None:
+    def _set_validation_state(
+        self,
+        valid: bool,
+        indicator: IndicatorState,
+        *,
+        tooltip: str = "",
+    ) -> None:
         changed = valid != self._is_valid
         self._is_valid = valid
+        self._set_indicator(indicator, tooltip=tooltip)
         self._sync_action_buttons()
-        self._set_status_text(message, role=role)
+        self.updateGeometry()
         if changed:
             self.validity_changed.emit(valid)
 
-    def _set_status_text(self, text: str, *, role: str) -> None:
+    def _set_indicator(self, state: IndicatorState, *, tooltip: str = "") -> None:
+        self._indicator_state = state
+        if state == "success":
+            symbol, role = INDICATOR_SUCCESS, "success"
+        elif state == "error":
+            symbol, role = INDICATOR_ERROR, "error"
+        else:
+            symbol, role = "", "secondary"
+        self.status_indicator.setText(symbol)
+        self.status_indicator.setToolTip(tooltip)
+        self.status_indicator.setProperty("role", role)
+        self.status_indicator.style().unpolish(self.status_indicator)
+        self.status_indicator.style().polish(self.status_indicator)
+
+    def _set_download_detail(self, text: str) -> None:
         self.status_label.setText(text)
-        self.status_label.setProperty("role", role)
-        self.status_label.style().unpolish(self.status_label)
-        self.status_label.style().polish(self.status_label)
+        self.status_label.show()

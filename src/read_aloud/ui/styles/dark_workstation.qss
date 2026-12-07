@@ -153,6 +153,40 @@ QLabel[role="success"] {
     color: #22C55E;
 }
 
+QLabel#weightsStatusIndicator {
+    font-size: 15px;
+    font-weight: 700;
+    background-color: transparent;
+}
+
+QLabel#weightsStatusIndicator[role="success"] {
+    color: #22C55E;
+}
+
+QLabel#weightsStatusIndicator[role="error"] {
+    color: #EF4444;
+}
+
+QPushButton#engineInfoBtn {
+    border-radius: 12px;
+    padding: 0px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+    font-family: "DejaVu Sans", "Noto Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    color: #38BDF8;
+    background-color: #252A32;
+    border: 1px solid #323843;
+}
+
+QPushButton#engineInfoBtn:hover {
+    border-color: #38BDF8;
+    background-color: #323843;
+}
+
 /* Inputs & Combos */
 QLineEdit,
 QComboBox,

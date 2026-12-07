@@ -16,21 +16,48 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from read_aloud.infrastructure.models.downloader import missing_chatterbox_files
 from read_aloud.infrastructure.tts.chatterbox.plugin import CHATTERBOX_UI_LANGUAGE_NAMES
-from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
+from read_aloud.ui.engine_panels.base import (
+    EngineRequirementsInfo,
+    EngineSettingsPanel,
+    configure_combo_box,
+)
 from read_aloud.ui.widgets.elided_label import ElidedLabel
 from read_aloud.ui.widgets.hybrid_weights_widget import HybridWeightsWidget
 
 # Verified subset of target languages supported by chatterbox-tts 0.1.7 (excludes 'uk').
 CHATTERBOX_LANGUAGES: Final[tuple[str, ...]] = tuple(CHATTERBOX_UI_LANGUAGE_NAMES.keys())
 
+CHATTERBOX_REQUIREMENTS_INFO = EngineRequirementsInfo(
+    title="Chatterbox Multilingual TTS — System Requirements",
+    tooltip=(
+        "Chatterbox Multilingual TTS (Local GPU/CPU):\n"
+        "• GPU VRAM: 6 GB minimum, 10–12 GB+ recommended (CUDA)\n"
+        "• RAM: 8 GB minimum, 16 GB+ recommended\n"
+        "• Disk: ~3.3–3.5 GB shared weights + PyTorch venv\n"
+        "• Languages: 6 UI languages (en, de, ru, fr, es, it; no uk)\n"
+        "Click for details."
+    ),
+    rows=(
+        ("Compute", "NVIDIA CUDA GPU strongly recommended; CPU fallback supported (slower)"),
+        ("GPU VRAM", "6 GB minimum (single GPU slot safe mode); 10–12 GB+ recommended"),
+        ("System RAM", "8 GB minimum; 16 GB+ recommended (especially for CPU fallback)"),
+        ("Disk (weights)", "~3.3–3.5 GB for shared multilingual model (6 files) + PyTorch CUDA venv"),
+        ("Runtime", "Isolated Python 3.12 venv (chatterbox-tts 0.1.7, PyTorch)"),
+        ("Weights sharing", "Single shared weight set for all languages and reference voices"),
+    ),
+    note="Ukrainian (uk) is not supported by chatterbox-tts 0.1.7. CUDA OOM triggers automatic CPU fallback.",
+)
+
 
 def _validate_chatterbox_weights(path: Path) -> tuple[bool, str]:
     if not path.exists() or not path.is_dir():
         return False, "Chatterbox weights directory not found"
-    if not any(path.iterdir()):
-        return False, "Chatterbox weights directory is empty"
-    return True, "Chatterbox weights verified"
+    missing = missing_chatterbox_files(path)
+    if missing:
+        return False, f"Missing Chatterbox files ({len(missing)}): {', '.join(missing)}"
+    return True, "Chatterbox multilingual weights verified"
 
 
 class ChatterboxSettingsPanel(EngineSettingsPanel):
@@ -38,6 +65,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
 
     engine_id = "chatterbox"
     display_name = "Chatterbox TTS (Local GPU/CPU)"
+    is_local = True
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -118,6 +146,9 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
 
     def current_language(self) -> str:
         return str(self.language_combo.currentData() or "")
+
+    def system_requirements_info(self) -> EngineRequirementsInfo:
+        return CHATTERBOX_REQUIREMENTS_INFO
 
     def set_device(self, device: str) -> None:
         """Switch compute device programmatically (e.g. OOM fallback to cpu)."""

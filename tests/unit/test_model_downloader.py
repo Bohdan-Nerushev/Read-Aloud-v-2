@@ -332,12 +332,14 @@ def test_main_window_download_and_delete_weights_flow_for_piper_and_chatterbox(
     assert panel is not None
     weights_widget = getattr(panel, "weights_widget")
 
-    # Initial state: short label + Download Weights visible, Delete Weights hidden
-    assert weights_widget.path_label.full_text() == "Not downloaded"
+    # Initial state: empty indicator + Download Weights visible, Delete Weights hidden
+    assert not hasattr(weights_widget, "path_label")
+    assert weights_widget.status_indicator.text() == ""
+    assert weights_widget.indicator_state == "empty"
     assert weights_widget.download_button.isVisible()
     assert not weights_widget.delete_button.isVisible()
 
-    # Download weights -> button switches to Delete Weights
+    # Download weights -> button switches to Delete Weights and indicator shows ✓
     weights_widget.download_button.click()
     qtbot.waitUntil(
         lambda: weights_widget.is_valid and not weights_widget.is_downloading,
@@ -345,6 +347,8 @@ def test_main_window_download_and_delete_weights_flow_for_piper_and_chatterbox(
     )
     assert not weights_widget.download_button.isVisible()
     assert weights_widget.delete_button.isVisible()
+    assert weights_widget.status_indicator.text() == "✓"
+    assert weights_widget.indicator_state == "success"
     target_dir = tmp_path / "models" / engine_id
     for spec in specs:
         assert (target_dir / spec.filename).is_file()
@@ -358,10 +362,11 @@ def test_main_window_download_and_delete_weights_flow_for_piper_and_chatterbox(
     weights_widget.delete_button.click()
     assert weights_widget.is_valid
     assert weights_widget.delete_button.isVisible()
+    assert weights_widget.status_indicator.text() == "✓"
     for spec in specs:
         assert (target_dir / spec.filename).is_file()
 
-    # Confirming warning dialog removes files and restores Download Weights button
+    # Confirming warning dialog removes files and restores Download Weights button + empty indicator
     monkeypatch.setattr(
         DeleteWeightsDialog,
         "exec",
@@ -371,6 +376,94 @@ def test_main_window_download_and_delete_weights_flow_for_piper_and_chatterbox(
     assert not weights_widget.is_valid
     assert weights_widget.download_button.isVisible()
     assert not weights_widget.delete_button.isVisible()
-    assert weights_widget.path_label.full_text() == "Not downloaded"
+    assert weights_widget.status_indicator.text() == ""
+    assert weights_widget.indicator_state == "empty"
     for spec in specs:
         assert not (target_dir / spec.filename).exists()
+
+
+@pytest.mark.parametrize("engine_id", ["piper", "chatterbox"])
+def test_downloader_skips_already_downloaded_weights_with_zero_http_requests(
+    tmp_path: Path,
+    engine_id: str,
+) -> None:
+    specs = (
+        build_piper_manifest("uk_UA-lada-x_low")
+        if engine_id == "piper"
+        else build_chatterbox_manifest()
+    )
+    target_dir = tmp_path / "models" / engine_id
+    target_dir.mkdir(parents=True)
+    for idx, spec in enumerate(specs):
+        (target_dir / spec.filename).write_bytes(f"cached-{idx}".encode())
+
+    requested_urls: list[str] = []
+
+    class _CountingOpener:
+        def open(self, req: urllib.request.Request, timeout: float = 30.0) -> Any:
+            del timeout
+            requested_urls.append(req.full_url)
+            raise AssertionError(f"Unexpected network download for cached file: {req.full_url}")
+
+    downloader = TrustedModelDownloader(
+        tmp_path / "models",
+        opener=_CountingOpener(),  # type: ignore[arg-type]
+    )
+    done = threading.Event()
+    finished: list[Path] = []
+    errors: list[str] = []
+    options = {"voice": "uk_UA-lada-x_low"} if engine_id == "piper" else {}
+
+    downloader.start_download(
+        engine_id,
+        options,
+        on_progress=lambda _p, _d: None,
+        on_finished=lambda p: (finished.append(p), done.set()),
+        on_failed=lambda e: (errors.append(e), done.set()),
+    )
+
+    assert done.wait(timeout=5.0)
+    assert errors == []
+    assert finished == [target_dir]
+    assert requested_urls == []
+
+
+def test_chatterbox_partial_download_fetches_only_missing_files(tmp_path: Path) -> None:
+    specs = build_chatterbox_manifest()
+    target_dir = tmp_path / "models" / "chatterbox"
+    target_dir.mkdir(parents=True)
+    # Pre-populate first 2 of 6 shared files
+    for spec in specs[:2]:
+        (target_dir / spec.filename).write_bytes(b"already-present")
+
+    requested_urls: list[str] = []
+    payloads = {
+        spec.url: (f"data-{idx}".encode(), hashlib.sha256(f"data-{idx}".encode()).hexdigest())
+        for idx, spec in enumerate(specs)
+    }
+
+    class _TrackingOpener(_FakeOpener):
+        def open(self, req: urllib.request.Request, timeout: float = 30.0) -> _FakeResponse:
+            requested_urls.append(req.full_url)
+            return super().open(req, timeout=timeout)
+
+    downloader = TrustedModelDownloader(
+        tmp_path / "models",
+        opener=_TrackingOpener(payloads),  # type: ignore[arg-type]
+    )
+    done = threading.Event()
+    errors: list[str] = []
+    downloader.start_download(
+        "chatterbox",
+        {},
+        on_progress=lambda _p, _d: None,
+        on_finished=lambda _p: done.set(),
+        on_failed=lambda e: (errors.append(e), done.set()),
+    )
+
+    assert done.wait(timeout=5.0)
+    assert errors == []
+    assert len(requested_urls) == 4
+    assert requested_urls == [spec.url for spec in specs[2:]]
+    for spec in specs:
+        assert (target_dir / spec.filename).is_file()

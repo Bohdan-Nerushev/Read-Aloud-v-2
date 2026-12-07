@@ -24,10 +24,11 @@ from PySide6.QtWidgets import (
 )
 
 from read_aloud.domain.configs import ExportFormat
-from read_aloud.domain.models import EngineSnapshot, Job, RuntimeMetrics
+from read_aloud.domain.models import EngineSnapshot, Job, JobStatus, RuntimeMetrics, SystemResources
 from read_aloud.ui.dialogs.cancel_dialog import CancelJobDialog
 from read_aloud.ui.dialogs.delete_weights_dialog import DeleteWeightsDialog
 from read_aloud.ui.dialogs.metrics_dialog import LocalModelMetricsDialog
+from read_aloud.ui.dialogs.requirements_dialog import EngineRequirementsDialog
 from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
 from read_aloud.ui.engine_panels.registry import (
     EngineSettingsRegistry,
@@ -43,6 +44,16 @@ from read_aloud.ui.widgets.queue_list import QueueListWidget
 
 
 APP_ICON_PATH = Path(__file__).resolve().parent / "assets" / "read-aloud-v2.png"
+
+_ACTIVE_PAUSE_STATUSES = frozenset(
+    {
+        JobStatus.QUEUED,
+        JobStatus.RUNNING,
+        JobStatus.PAUSED,
+        JobStatus.POST_PROCESSING,
+        JobStatus.CANCELLING,
+    }
+)
 
 
 def get_app_icon() -> QIcon:
@@ -100,6 +111,7 @@ class MainWindow(QMainWindow):
         title.setProperty("role", "appTitle")
         self.global_pause_btn = QPushButton("Pause All")
         self.global_pause_btn.setProperty("variant", "paused")
+        self.global_pause_btn.hide()
         self.model_status_pill = ModelStatusPill()
 
         header_layout.addWidget(title)
@@ -218,8 +230,18 @@ class MainWindow(QMainWindow):
             QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
         )
 
+        engine_row_widget = QWidget()
+        engine_row = QHBoxLayout(engine_row_widget)
+        engine_row.setContentsMargins(0, 0, 0, 0)
+        engine_row.setSpacing(6)
         self.engine_combo = configure_combo_box(QComboBox(), min_contents_length=24)
-        _add_form_row(engine_form, "Engine:", self.engine_combo)
+        self.engine_info_btn = QPushButton("i")
+        self.engine_info_btn.setObjectName("engineInfoBtn")
+        self.engine_info_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.engine_info_btn.hide()
+        engine_row.addWidget(self.engine_combo, 1)
+        engine_row.addWidget(self.engine_info_btn, 0)
+        _add_form_row(engine_form, "Engine:", engine_row_widget)
         content_layout.addLayout(engine_form)
 
         self.engine_settings_card = QFrame()
@@ -315,12 +337,14 @@ class MainWindow(QMainWindow):
         if self.engine_combo.count() > 0:
             self.engine_combo.setCurrentIndex(0)
             self.engine_stack.setCurrentIndex(0)
+        self._sync_engine_controls()
 
     def _wire_signals(self) -> None:
         # Local UI controls
         self.select_file_btn.clicked.connect(self._on_select_txt)
         self.output_dir_btn.clicked.connect(self._on_select_output_dir)
         self.engine_combo.currentIndexChanged.connect(self._on_engine_changed)
+        self.engine_info_btn.clicked.connect(self.open_requirements_dialog)
         self.add_to_queue_btn.clicked.connect(self._on_add_to_queue)
         self.global_pause_btn.clicked.connect(self._on_toggle_pause_all)
         self.model_status_pill.clicked.connect(self.open_metrics_dialog)
@@ -341,6 +365,9 @@ class MainWindow(QMainWindow):
         self.presenter.jobs_updated.connect(self._on_jobs_updated, queued)
         self.presenter.job_updated.connect(self._on_job_updated, queued)
         self.presenter.metrics_updated.connect(self._on_metrics_updated, queued)
+        self.presenter.system_resources_updated.connect(
+            self._on_system_resources_updated, queued
+        )
         self.presenter.oom_occurred.connect(self._on_oom_occurred, queued)
         self.presenter.crash_recovered.connect(self._on_crash_recovered, queued)
         self.presenter.error_occurred.connect(self._on_error_occurred, queued)
@@ -384,12 +411,46 @@ class MainWindow(QMainWindow):
         self.output_dir_label.setText(f"{path.as_posix()}/")
 
     def open_metrics_dialog(self) -> LocalModelMetricsDialog:
-        dialog = LocalModelMetricsDialog(self.presenter.latest_metrics, parent=self)
+        dialog = LocalModelMetricsDialog(
+            self.presenter.latest_metrics,
+            self.presenter.latest_system_resources,
+            parent=self,
+        )
         dialog.unload_requested.connect(self.presenter.unload_local_model)
+        dialog.refresh_resources_requested.connect(self.presenter.request_system_resources)
         self._metrics_dialog = dialog
         dialog.finished.connect(self._on_metrics_dialog_closed)
         dialog.show()
         return dialog
+
+    def open_requirements_dialog(self) -> EngineRequirementsDialog | None:
+        panel = self.current_engine_panel()
+        req_info = panel.system_requirements_info() if panel is not None else None
+        if req_info is None:
+            return None
+        dialog = EngineRequirementsDialog(
+            req_info.title,
+            req_info.rows,
+            note=req_info.note,
+            parent=self,
+        )
+        dialog.show()
+        return dialog
+
+    def _sync_engine_controls(self) -> None:
+        panel = self.current_engine_panel()
+        is_local = bool(getattr(panel, "is_local", False))
+        self.model_status_pill.setVisible(is_local)
+        req_info = panel.system_requirements_info() if panel is not None else None
+        self.engine_info_btn.setVisible(req_info is not None)
+        self.engine_info_btn.setToolTip(req_info.tooltip if req_info is not None else "")
+
+    def _sync_pause_all_visibility(self, jobs: list[Job]) -> None:
+        has_active = any(job.status in _ACTIVE_PAUSE_STATUSES for job in jobs)
+        self.global_pause_btn.setVisible(has_active)
+        if not has_active and self._global_paused:
+            self._global_paused = False
+            self.global_pause_btn.setText("Pause All")
 
     # --- Slots ---
 
@@ -420,6 +481,7 @@ class MainWindow(QMainWindow):
         panel = self._panels.get(engine_id)
         if panel is not None:
             self.engine_stack.setCurrentWidget(panel)
+        self._sync_engine_controls()
         self.validation_label.hide()
 
     def _on_add_to_queue(self) -> None:
@@ -481,14 +543,20 @@ class MainWindow(QMainWindow):
         self.queue_list.set_jobs(jobs)
         count = len(jobs)
         self.queue_count_label.setText(f"{count} {'job' if count == 1 else 'jobs'}")
+        self._sync_pause_all_visibility(jobs)
 
     def _on_job_updated(self, job: Job) -> None:
         self.queue_list.update_job(job)
+        self._sync_pause_all_visibility(self.presenter.jobs)
 
     def _on_metrics_updated(self, metrics: RuntimeMetrics) -> None:
         self.model_status_pill.update_metrics(metrics)
         if self._metrics_dialog is not None:
             self._metrics_dialog.update_metrics(metrics)
+
+    def _on_system_resources_updated(self, resources: SystemResources) -> None:
+        if self._metrics_dialog is not None:
+            self._metrics_dialog.update_system_resources(resources)
 
     def _on_oom_occurred(self, job_id: str, message: str) -> None:
         self.oom_banner.show_oom(job_id, message)
@@ -505,7 +573,7 @@ class MainWindow(QMainWindow):
             return
         candidate = models_dir / engine_id
         if candidate.is_dir() and any(candidate.iterdir()):
-            widget.set_weights_dir(candidate)
+            widget.set_weights_dir(candidate, report_missing_as_error=False)
 
     def _on_delete_weights_requested(self, engine_id: str, panel: EngineSettingsPanel) -> None:
         widget = self._weights_widget_for(engine_id)
@@ -524,10 +592,8 @@ class MainWindow(QMainWindow):
             return
         if engine_id == "piper" and widget.weights_dir is not None:
             widget.revalidate()
-            if not widget.is_valid:
-                widget._set_status_text("Weights deleted", role="secondary")
         else:
-            widget.clear_weights("Weights deleted")
+            widget.clear_weights()
 
     def _on_download_progress(self, engine_id: str, percent: int, detail: str) -> None:
         widget = self._weights_widget_for(engine_id)
@@ -537,7 +603,8 @@ class MainWindow(QMainWindow):
     def _on_download_finished(self, engine_id: str, target_dir: object) -> None:
         widget = self._weights_widget_for(engine_id)
         if widget is not None and isinstance(target_dir, (Path, str)):
-            widget.finish_download(target_dir)
+            widget._end_download_ui()
+            widget.set_weights_dir(target_dir, report_missing_as_error=False)
 
     def _on_download_failed(self, engine_id: str, reason: str) -> None:
         widget = self._weights_widget_for(engine_id)

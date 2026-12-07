@@ -7,18 +7,45 @@ from typing import Any
 
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QSpinBox, QVBoxLayout, QWidget
 
+from read_aloud.infrastructure.models.downloader import missing_piper_voice_files
 from read_aloud.infrastructure.tts.piper.catalog import (
     PIPER_LANGUAGE_NAMES,
     PIPER_VOICES_BY_LANGUAGE,
     format_piper_voice_label,
     language_for_piper_voice,
 )
-from read_aloud.ui.engine_panels.base import EngineSettingsPanel, configure_combo_box
+from read_aloud.ui.engine_panels.base import (
+    EngineRequirementsInfo,
+    EngineSettingsPanel,
+    configure_combo_box,
+)
 from read_aloud.ui.widgets.hybrid_weights_widget import HybridWeightsWidget
 
 DEFAULT_PIPER_LANGUAGE = "uk"
 DEFAULT_PIPER_VOICES: tuple[str, ...] = tuple(
     voice for voices in PIPER_VOICES_BY_LANGUAGE.values() for voice in voices
+)
+
+PIPER_REQUIREMENTS_INFO = EngineRequirementsInfo(
+    title="Piper TTS — System Requirements",
+    tooltip=(
+        "Piper TTS (Local CPU):\n"
+        "• Compute: CPU only (no GPU required)\n"
+        "• RAM: ~150–300 MB per worker (2 GB+ free recommended)\n"
+        "• Disk: ~15–150 MB per voice (.onnx + .onnx.json)\n"
+        "• Runtime: Python 3.14 + onnxruntime + libespeak-ng1\n"
+        "Click for details."
+    ),
+    rows=(
+        ("Compute", "CPU only (x86_64 / ARM64); no GPU required"),
+        ("CPU", "Multi-core CPU (2+ cores recommended for 2–4 parallel workers)"),
+        ("RAM", "~150–300 MB per worker (~0.5–1.2 GB for 2–4 workers); 2 GB+ free recommended"),
+        ("Disk (weights)", "~15–150 MB per voice (low ~15–20 MB, medium ~60–75 MB, high ~100–150 MB)"),
+        ("Runtime", "Isolated Python 3.14 venv (piper-tts 1.9.0, onnxruntime 1.32.0)"),
+        ("System packages", "libespeak-ng1, ffmpeg, ffprobe"),
+        ("Weights sharing", "Each voice requires its own .onnx + .onnx.json pair (cached per voice)"),
+    ),
+    note="Supports 7 UI languages (en, uk, de, ru, fr, es, it). Downloaded voices are reused automatically.",
 )
 
 
@@ -36,6 +63,7 @@ class PiperSettingsPanel(EngineSettingsPanel):
 
     engine_id = "piper"
     display_name = "Piper TTS (Local CPU)"
+    is_local = True
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -122,9 +150,15 @@ class PiperSettingsPanel(EngineSettingsPanel):
         if not ok:
             return False, message
         voice = self.current_voice()
-        if voice and not (path / f"{voice}.onnx").is_file():
-            return False, f"Weights for {voice} not downloaded"
-        return True, f"Ready ({voice})" if voice else message
+        if voice:
+            missing = missing_piper_voice_files(path, voice)
+            if missing:
+                return False, f"Missing Piper files for {voice}: {', '.join(missing)}"
+            return True, f"Ready ({voice})"
+        return True, message
+
+    def system_requirements_info(self) -> EngineRequirementsInfo:
+        return PIPER_REQUIREMENTS_INFO
 
     def _on_language_changed(self, _index: int) -> None:
         self._populate_voices_for_language(self.current_language())

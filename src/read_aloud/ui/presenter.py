@@ -4,12 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+import threading
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
 from read_aloud.domain.configs import ExportConfig, ExportFormat
-from read_aloud.domain.models import EngineSnapshot, Job, JobStatus, RuntimeMetrics
+from read_aloud.domain.models import (
+    EngineSnapshot,
+    Job,
+    JobStatus,
+    RuntimeMetrics,
+    SystemResources,
+)
 
 
 class AppPresenter(QObject):
@@ -22,6 +29,7 @@ class AppPresenter(QObject):
     jobs_updated = Signal(object)  # list[Job]
     job_updated = Signal(object)  # Job
     metrics_updated = Signal(object)  # RuntimeMetrics
+    system_resources_updated = Signal(object)  # SystemResources
     oom_occurred = Signal(str, str)  # (job_id, message)
     crash_recovered = Signal(int)  # count
     error_occurred = Signal(str)  # message
@@ -41,6 +49,7 @@ class AppPresenter(QObject):
         control_use_case: Any | None = None,
         reorder_use_case: Any | None = None,
         model_downloader: Any | None = None,
+        monitor: Any | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -52,8 +61,12 @@ class AppPresenter(QObject):
         self._control_use_case = control_use_case
         self._reorder_use_case = reorder_use_case
         self._model_downloader = model_downloader
+        self._monitor = monitor
         self._jobs: list[Job] = []
         self._latest_metrics = RuntimeMetrics()
+        self._latest_system_resources = SystemResources()
+        self._resource_sampling_lock = threading.Lock()
+        self._resource_sampling_active = False
 
         if self._event_bus is not None:
             self._wire_event_bus(self._event_bus)
@@ -65,6 +78,10 @@ class AppPresenter(QObject):
     @property
     def latest_metrics(self) -> RuntimeMetrics:
         return self._latest_metrics
+
+    @property
+    def latest_system_resources(self) -> SystemResources:
+        return self._latest_system_resources
 
     def _wire_event_bus(self, bus: Any) -> None:
         subscribe = getattr(bus, "subscribe", None)
@@ -159,6 +176,44 @@ class AppPresenter(QObject):
     def emit_metrics(self, metrics: RuntimeMetrics) -> None:
         self._latest_metrics = metrics
         self.metrics_updated.emit(metrics)
+
+    def emit_system_resources(self, resources: SystemResources) -> None:
+        self._latest_system_resources = resources
+        self.system_resources_updated.emit(resources)
+
+    def request_system_resources(self) -> None:
+        """Sample host CPU/RAM/GPU/Disk telemetry on a background thread without blocking UI."""
+        with self._resource_sampling_lock:
+            if self._resource_sampling_active:
+                return
+            self._resource_sampling_active = True
+
+        def _worker() -> None:
+            try:
+                monitor = self._monitor
+                if monitor is None:
+                    from read_aloud.infrastructure.monitoring.resource_monitor import (
+                        ResourceMonitor,
+                    )
+
+                    monitor = ResourceMonitor()
+                    self._monitor = monitor
+                sampler = getattr(monitor, "sample_system_resources", None)
+                if callable(sampler):
+                    resources = sampler(disk_path=self.models_dir())
+                    if isinstance(resources, SystemResources):
+                        self.emit_system_resources(resources)
+            except Exception:
+                self.emit_system_resources(SystemResources())
+            finally:
+                with self._resource_sampling_lock:
+                    self._resource_sampling_active = False
+
+        threading.Thread(
+            target=_worker,
+            name="system-resources-sample",
+            daemon=True,
+        ).start()
 
     def emit_oom(self, job_id: str, message: str = "") -> None:
         self.oom_occurred.emit(job_id, message)
