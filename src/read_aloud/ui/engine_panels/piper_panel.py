@@ -47,31 +47,31 @@ class PiperSettingsPanel(EngineSettingsPanel):
         )
         self.voice_combo.setMinimumContentsLength(18)
         self.voice_combo.addItems(DEFAULT_PIPER_VOICES)
-        form.addRow("Voice:", self.voice_combo)
+        self._add_form_row(form, "Voice:", self.voice_combo)
 
         self.workers_spin = QSpinBox()
         self.workers_spin.setRange(2, 4)
         self.workers_spin.setValue(2)
-        form.addRow("Workers (2-4):", self.workers_spin)
+        self._add_form_row(form, "Workers (2-4):", self.workers_spin)
 
         self.onnx_threads_spin = QSpinBox()
         self.onnx_threads_spin.setRange(1, 16)
         self.onnx_threads_spin.setValue(2)
-        form.addRow("ONNX threads:", self.onnx_threads_spin)
+        self._add_form_row(form, "ONNX threads:", self.onnx_threads_spin)
 
         self.speed_spin = QDoubleSpinBox()
         self.speed_spin.setRange(0.50, 2.00)
         self.speed_spin.setSingleStep(0.05)
         self.speed_spin.setDecimals(2)
         self.speed_spin.setValue(1.00)
-        form.addRow("Speed scale:", self.speed_spin)
+        self._add_form_row(form, "Speed scale:", self.speed_spin)
 
         self.noise_spin = QDoubleSpinBox()
         self.noise_spin.setRange(0.00, 1.50)
         self.noise_spin.setSingleStep(0.05)
         self.noise_spin.setDecimals(3)
         self.noise_spin.setValue(0.667)
-        form.addRow("Noise scale:", self.noise_spin)
+        self._add_form_row(form, "Noise scale:", self.noise_spin)
 
         root.addLayout(form)
 

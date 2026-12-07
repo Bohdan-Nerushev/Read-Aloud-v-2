@@ -38,30 +38,30 @@ class EdgeSettingsPanel(EngineSettingsPanel):
         )
         self.voice_combo.setMinimumContentsLength(18)
         self.voice_combo.addItems(DEFAULT_EDGE_VOICES)
-        form.addRow("Voice:", self.voice_combo)
+        self._add_form_row(form, "Voice:", self.voice_combo)
 
         self.concurrency_spin = QSpinBox()
         self.concurrency_spin.setRange(1, 5)
         self.concurrency_spin.setValue(3)
-        form.addRow("Concurrency (1-5):", self.concurrency_spin)
+        self._add_form_row(form, "Concurrency (1-5):", self.concurrency_spin)
 
         self.rate_spin = QSpinBox()
         self.rate_spin.setRange(-50, 100)
         self.rate_spin.setValue(0)
         self.rate_spin.setSuffix("%")
-        form.addRow("Rate:", self.rate_spin)
+        self._add_form_row(form, "Rate:", self.rate_spin)
 
         self.pitch_spin = QSpinBox()
         self.pitch_spin.setRange(-50, 50)
         self.pitch_spin.setValue(0)
         self.pitch_spin.setSuffix("Hz")
-        form.addRow("Pitch:", self.pitch_spin)
+        self._add_form_row(form, "Pitch:", self.pitch_spin)
 
         self.volume_spin = QSpinBox()
         self.volume_spin.setRange(-50, 50)
         self.volume_spin.setValue(0)
         self.volume_spin.setSuffix("%")
-        form.addRow("Volume:", self.volume_spin)
+        self._add_form_row(form, "Volume:", self.volume_spin)
 
         root.addLayout(form)
 

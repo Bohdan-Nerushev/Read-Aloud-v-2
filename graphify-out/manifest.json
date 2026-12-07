@@ -6,8 +6,8 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1796664153.9666436,
-    "seen": 1796664164.1481462,
+    "mtime": 1796664200.7185905,
+    "seen": 1796664359.7570307,
     "ast_hash": "a7ae39f3db5ae79434642f5ffe2c9987",
     "semantic_hash": ""
   },
@@ -462,27 +462,27 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/base.py": {
-    "mtime": 1796663755.4288802,
-    "seen": 1796663766.1964774,
-    "ast_hash": "59814720aca3a4b6cfc154b5e2124c4e",
+    "mtime": 1796664348.4242287,
+    "seen": 1796664359.757085,
+    "ast_hash": "60634ad7975dfe723d36fc8f4a09d7cf",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/chatterbox_panel.py": {
-    "mtime": 1796663819.8817947,
-    "seen": 1796663828.6073613,
-    "ast_hash": "c70e840465b57541d63ea6dd4f3b342b",
+    "mtime": 1796664348.4452286,
+    "seen": 1796664359.757086,
+    "ast_hash": "7dbda521c64d76e852cad7a9fdc7cd66",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/edge_panel.py": {
-    "mtime": 1796651645.103722,
-    "seen": 1796651646.6123717,
-    "ast_hash": "636d563d02e19f7d2659717b81265138",
+    "mtime": 1796664348.4522285,
+    "seen": 1796664359.7570868,
+    "ast_hash": "2a2ca85ef2c3ac7eaedf085c0a9846c7",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/piper_panel.py": {
-    "mtime": 1796651645.103722,
-    "seen": 1796651646.6123726,
-    "ast_hash": "737b1c55155540cc7f050eaa4a50bf7c",
+    "mtime": 1796664348.4382286,
+    "seen": 1796664359.7570875,
+    "ast_hash": "cf316b08a6ad9e4c9040aa1d76f37129",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/registry.py": {
@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/main_window.py": {
-    "mtime": 1796663755.4218802,
-    "seen": 1796663766.1964846,
-    "ast_hash": "f3378857e138a7fbd537a9c6ebde2101",
+    "mtime": 1796664348.4312286,
+    "seen": 1796664359.7570891,
+    "ast_hash": "91c85681e73f902b23ca432ca6ecc5ec",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/presenter.py": {

@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFormLayout, QWidget
+from PySide6.QtWidgets import QFormLayout, QLabel, QWidget
 
 
 class EngineSettingsPanel(QWidget):
     """Base widget contract for an engine-specific settings panel."""
+
+    PANEL_LABEL_MIN_WIDTH: int = 120
 
     engine_id: str = ""
     display_name: str = ""
@@ -26,6 +28,11 @@ class EngineSettingsPanel(QWidget):
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         return form
+
+    def _add_form_row(self, form: QFormLayout, label_text: str, field: QWidget) -> None:
+        label = QLabel(label_text)
+        label.setMinimumWidth(self.PANEL_LABEL_MIN_WIDTH)
+        form.addRow(label, field)
 
     def get_config(self) -> dict[str, Any]:
         """Return the current validated engine configuration dictionary."""

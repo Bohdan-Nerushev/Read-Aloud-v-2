@@ -158,7 +158,8 @@ class MainWindow(QMainWindow):
 
         def _add_form_row(form: QFormLayout, label_text: str, field: QWidget) -> None:
             label = QLabel(label_text)
-            label.setMinimumWidth(92)
+            # Match EngineSettingsPanel.PANEL_LABEL_MIN_WIDTH (120) + card inset (12px margin + 1px border)
+            label.setMinimumWidth(133)
             form.addRow(label, field)
 
         # Active file picker row

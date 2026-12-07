@@ -79,7 +79,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         self.language_combo.setMinimumContentsLength(10)
         self.language_combo.addItems(CHATTERBOX_LANGUAGES)
         self.language_combo.setCurrentText("en")
-        form.addRow("Language (23):", self.language_combo)
+        self._add_form_row(form, "Language (23):", self.language_combo)
 
         self.device_combo = QComboBox()
         self.device_combo.setSizeAdjustPolicy(
@@ -87,21 +87,21 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         )
         self.device_combo.setMinimumContentsLength(10)
         self.device_combo.addItems(["cuda", "cpu"])
-        form.addRow("Compute device:", self.device_combo)
+        self._add_form_row(form, "Compute device:", self.device_combo)
 
         self.exaggeration_spin = QDoubleSpinBox()
         self.exaggeration_spin.setRange(0.00, 2.00)
         self.exaggeration_spin.setSingleStep(0.05)
         self.exaggeration_spin.setDecimals(2)
         self.exaggeration_spin.setValue(0.50)
-        form.addRow("Exaggeration:", self.exaggeration_spin)
+        self._add_form_row(form, "Exaggeration:", self.exaggeration_spin)
 
         self.cfg_weight_spin = QDoubleSpinBox()
         self.cfg_weight_spin.setRange(0.00, 1.00)
         self.cfg_weight_spin.setSingleStep(0.05)
         self.cfg_weight_spin.setDecimals(2)
         self.cfg_weight_spin.setValue(0.50)
-        form.addRow("CFG weight:", self.cfg_weight_spin)
+        self._add_form_row(form, "CFG weight:", self.cfg_weight_spin)
 
         # Reference audio picker row
         ref_container = QWidget()
@@ -119,7 +119,7 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         ref_layout.addWidget(self.ref_audio_label, 1)
         ref_layout.addWidget(self.ref_browse_btn)
         ref_layout.addWidget(self.ref_clear_btn)
-        form.addRow("Reference audio:", ref_container)
+        self._add_form_row(form, "Reference audio:", ref_container)
 
         root.addLayout(form)
 
