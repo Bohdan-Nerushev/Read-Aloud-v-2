@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5454cec6`
+- Built from commit: `1f4d9edf`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -105,8 +105,8 @@
 1. `Job` - 78 edges
 2. `MainWindow` - 68 edges
 3. `AppPresenter` - 58 edges
-4. `JobOrchestrator` - 57 edges
-5. `Chunk` - 57 edges
+4. `Chunk` - 57 edges
+5. `JobOrchestrator` - 57 edges
 6. `JobStatus` - 51 edges
 7. `ValidationError` - 43 edges
 8. `EngineSnapshot` - 41 edges
@@ -120,10 +120,10 @@
   openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/domain/errors.py
 - `9. Verification & Testing Architecture` --references--> `TextChunker`  [INFERRED]
   openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/domain/chunker.py
-- `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager` --references--> `MainWindow`  [INFERRED]
-  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/ui/main_window.py
-- `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager` --references--> `JobCardWidget`  [INFERRED]
-  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/ui/widgets/job_card.py
+- `2. Domain Layer, Validation & Fixed TextChunker` --references--> `Chunk`  [INFERRED]
+  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/domain/models.py
+- `Hexagonal Architecture Overview` --references--> `Chunk`  [INFERRED]
+  README.md → src/read_aloud/domain/models.py
 
 ## Import Cycles
 - None detected.
@@ -386,16 +386,16 @@ Nodes (4): _handler(), AppContainer, build_container(), test_e2e_main_bootstrap_
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `MainWindow` connect `MainWindow` to `RuntimeMetrics`, `OomBanner`, `test_single_click_pause_and_in_place_updates_during_rapid_progress`, `.current_engine_panel`, `EngineSettingsPanel`, `._build_inspector_pane`, `test_full_workflow_e2e.py`, `main.py`, `QueueListWidget`, `SystemResources`, `HybridWeightsWidget`, `test_main_window_headless.py`, `XdgPaths`, `test_model_downloader.py`, `main_window.py`?**
-  _High betweenness centrality (0.067) - this node is a cross-community bridge._
+- **Why does `Job` connect `Job` to `JobRepositoryPort`, `ValidationError`, `JobOrchestrator`, `QueueListWidget`, `test_orchestrator.py`, `main_window.py`, `AppPresenter`, `JobCardWidget`, `MainWindow`, `test_widgets_and_theme.py`, `TtsPipeline`, `Job`, `SqliteJobRepository`, `test_full_workflow_e2e.py`, `main.py`, `test_main_window_headless.py`, `_FakeRepo`, `test_single_click_pause_and_in_place_updates_during_rapid_progress`, `.current_engine_panel`?**
+  _High betweenness centrality (0.077) - this node is a cross-community bridge._
 - **Are the 17 inferred relationships involving `Job` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Job` has 17 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `Job` connect `Job` to `JobRepositoryPort`, `ValidationError`, `JobOrchestrator`, `QueueListWidget`, `test_orchestrator.py`, `main_window.py`, `AppPresenter`, `JobCardWidget`, `MainWindow`, `test_widgets_and_theme.py`, `TtsPipeline`, `Job`, `SqliteJobRepository`, `test_full_workflow_e2e.py`, `main.py`, `test_main_window_headless.py`, `_FakeRepo`, `test_single_click_pause_and_in_place_updates_during_rapid_progress`, `.current_engine_panel`?**
-  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+- **Why does `MainWindow` connect `MainWindow` to `RuntimeMetrics`, `OomBanner`, `test_single_click_pause_and_in_place_updates_during_rapid_progress`, `.current_engine_panel`, `EngineSettingsPanel`, `._build_inspector_pane`, `test_full_workflow_e2e.py`, `main.py`, `QueueListWidget`, `SystemResources`, `HybridWeightsWidget`, `test_main_window_headless.py`, `XdgPaths`, `test_model_downloader.py`, `main_window.py`?**
+  _High betweenness centrality (0.054) - this node is a cross-community bridge._
 - **Are the 17 inferred relationships involving `MainWindow` (e.g. with `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager` and `EngineSettingsPanel`) actually correct?**
   _`MainWindow` has 17 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
