@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ce008440`
+- Built from commit: `39333842`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -91,16 +91,16 @@
 10. `FatalError` - 33 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Risks / Trade-offs` --references--> `RecoveryService`  [INFERRED]
-  openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/application/recovery_service.py
 - `4. Engine-Specific Pipelines` --references--> `OomError`  [INFERRED]
   openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/domain/errors.py
+- `Risks / Trade-offs` --references--> `RecoveryService`  [INFERRED]
+  openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/application/recovery_service.py
 - `9. Verification & Testing Architecture` --references--> `TextChunker`  [INFERRED]
   openspec/changes/read-aloud-v2-core-app/design.md → src/read_aloud/domain/chunker.py
-- `2. Domain Layer, Validation & Fixed TextChunker` --references--> `StorageError`  [INFERRED]
-  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/domain/errors.py
-- `Hexagonal Architecture Overview` --references--> `SqliteJobRepository`  [INFERRED]
-  README.md → src/read_aloud/infrastructure/persistence/sqlite_repo.py
+- `2. Domain Layer, Validation & Fixed TextChunker` --references--> `RuntimeMetrics`  [INFERRED]
+  openspec/changes/read-aloud-v2-core-app/tasks.md → src/read_aloud/domain/models.py
+- `Hexagonal Architecture Overview` --references--> `RuntimeMetrics`  [INFERRED]
+  README.md → src/read_aloud/domain/models.py
 
 ## Import Cycles
 - None detected.
@@ -279,16 +279,16 @@ Nodes (9): 2. Domain Layer, Validation & Fixed TextChunker, _engine_binding_key(
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Chunk` connect `Chunk` to `Job`, `edge/pipeline.py`, `SingleGpuSlotLock`, `JobRepositoryPort`, `TextChunker`, `_FourthMockPipeline`, `pathlib`, `TtsPipeline`, `FatalError`, `ChatterboxPipeline`, `EngineSnapshot`, `_FourthMockPipeline`, `ChatterboxPlugin`, `_FakeRepo`, `test_tts_adapter_contract`?**
-  _High betweenness centrality (0.069) - this node is a cross-community bridge._
+- **Why does `MainWindow` connect `MainWindow` to `OomBanner`, `AppPresenter`, `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager`, `5. Dark Audio Workstation PySide6 UI & Hybrid Weights Manager`, `RuntimeMetrics`, `test_main_window_layout_geometry_no_clipping_and_visual_regression`, `downloader.py`, `EngineSnapshot`, `main.py`, `build_container`, `main_window.py`?**
+  _High betweenness centrality (0.075) - this node is a cross-community bridge._
 - **Are the 14 inferred relationships involving `Job` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Job` has 14 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
-- **Why does `Hexagonal Architecture Overview` connect `JobRepositoryPort` to `Job`, `AppPresenter`, `ValidationError`, `SingleGpuSlotLock`, `Read-Aloud v2`, `EngineSettingsRegistry`, `TextChunker`, `RuntimeMetrics`, `Chunk`, `SubprocessWorkerHost`, `JobOrchestrator`, `TtsPipeline`, `TtsEnginePlugin`, `EngineRegistry`, `TtsPipeline`, `EngineSnapshot`, `ffmpeg_processor.py`, `_make_orchestrator`?**
-  _High betweenness centrality (0.059) - this node is a cross-community bridge._
+- **Why does `Chunk` connect `Chunk` to `Job`, `edge/pipeline.py`, `SingleGpuSlotLock`, `JobRepositoryPort`, `TextChunker`, `_FourthMockPipeline`, `pathlib`, `TtsPipeline`, `FatalError`, `ChatterboxPipeline`, `EngineSnapshot`, `_FourthMockPipeline`, `ChatterboxPlugin`, `_FakeRepo`, `test_tts_adapter_contract`?**
+  _High betweenness centrality (0.071) - this node is a cross-community bridge._
 - **Are the 24 inferred relationships involving `Chunk` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Chunk` has 24 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
