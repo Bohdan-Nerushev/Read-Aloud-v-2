@@ -93,6 +93,7 @@ class SubprocessWorkerHost:
         payload: dict[str, Any],
         *,
         timeout: float | None = None,
+        max_timeout: float | None = None,
     ) -> dict[str, Any]:
         if self._proc is None or self._proc.stdin is None or self._proc.stdout is None:
             raise FatalError("Worker subprocess is not running.")
@@ -108,18 +109,31 @@ class SubprocessWorkerHost:
             stderr_text = self._read_stderr_safe()
             raise FatalError(f"Failed to send IPC request to worker: {exc} ({stderr_text})") from exc
 
-        line = self._readline(timeout=timeout)
-        if not line:
-            stderr_text = self._read_stderr_safe()
-            raise FatalError(f"Worker closed stdout before responding: {stderr_text}")
+        started = time.monotonic()
+        while True:
+            effective_timeout = timeout
+            if max_timeout is not None:
+                remaining = max_timeout - (time.monotonic() - started)
+                if remaining <= 0.0:
+                    raise FatalError(f"Worker IPC timed out after {max_timeout:.1f}s.")
+                effective_timeout = (
+                    remaining if effective_timeout is None else min(effective_timeout, remaining)
+                )
 
-        try:
-            response = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise FatalError(f"Malformed JSON from worker: {line!r}") from exc
-        if not isinstance(response, dict):
-            raise FatalError(f"Expected JSON object from worker, got: {type(response).__name__}")
-        return response
+            line = self._readline(timeout=effective_timeout)
+            if not line:
+                stderr_text = self._read_stderr_safe()
+                raise FatalError(f"Worker closed stdout before responding: {stderr_text}")
+
+            try:
+                response = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise FatalError(f"Malformed JSON from worker: {line!r}") from exc
+            if not isinstance(response, dict):
+                raise FatalError(f"Expected JSON object from worker, got: {type(response).__name__}")
+            if response.get("status") == "heartbeat":
+                continue
+            return response
 
     def stop(self, timeout_sec: float = 3.0) -> None:
         """Bounded <=3s shutdown: SHUTDOWN IPC (<=1.5s) -> SIGTERM pgid (<=1.5s) -> SIGKILL pgid -> waitpid."""

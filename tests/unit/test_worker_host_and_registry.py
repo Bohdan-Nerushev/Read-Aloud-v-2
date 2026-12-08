@@ -227,3 +227,88 @@ def test_engine_registry_register_and_entry_points_discovery(
 
     with pytest.raises(KeyError):
         registry.get("nonexistent")
+
+
+def test_worker_host_accepts_heartbeats_until_final_response(tmp_path: Path) -> None:
+    worker = tmp_path / "heartbeat_worker.py"
+    worker.write_text(
+        textwrap.dedent(
+            """
+            import json, sys, time
+            for raw in sys.stdin:
+                req = json.loads(raw)
+                if req.get("cmd") == "SHUTDOWN":
+                    sys.stdout.write(json.dumps({"status": "ok"}) + "\\n")
+                    sys.stdout.flush()
+                    break
+                for _ in range(3):
+                    time.sleep(0.08)
+                    sys.stdout.write(json.dumps({"status": "heartbeat"}) + "\\n")
+                    sys.stdout.flush()
+                time.sleep(0.05)
+                sys.stdout.write(json.dumps({"status": "ok", "value": 42}) + "\\n")
+                sys.stdout.flush()
+            """
+        ),
+        encoding="utf-8",
+    )
+    host = SubprocessWorkerHost([sys.executable, str(worker)])
+    host.start()
+    try:
+        resp = host.send_request({"cmd": "WORK"}, timeout=0.15, max_timeout=1.0)
+        assert resp == {"status": "ok", "value": 42}
+    finally:
+        host.stop(timeout_sec=1.0)
+
+
+def test_worker_host_enforces_max_timeout_even_with_heartbeats(tmp_path: Path) -> None:
+    from read_aloud.domain.errors import FatalError
+
+    worker = tmp_path / "infinite_heartbeat_worker.py"
+    worker.write_text(
+        textwrap.dedent(
+            """
+            import json, sys, time
+            for raw in sys.stdin:
+                req = json.loads(raw)
+                if req.get("cmd") == "SHUTDOWN":
+                    sys.stdout.write(json.dumps({"status": "ok"}) + "\\n")
+                    sys.stdout.flush()
+                    break
+                while True:
+                    time.sleep(0.05)
+                    sys.stdout.write(json.dumps({"status": "heartbeat"}) + "\\n")
+                    sys.stdout.flush()
+            """
+        ),
+        encoding="utf-8",
+    )
+    host = SubprocessWorkerHost([sys.executable, str(worker)])
+    host.start()
+    try:
+        with pytest.raises(FatalError, match="Worker IPC timed out"):
+            host.send_request({"cmd": "WORK"}, timeout=0.12, max_timeout=0.25)
+    finally:
+        host.stop(timeout_sec=1.0)
+
+
+def test_chatterbox_pipeline_adaptive_ipc_timeout(tmp_path: Path) -> None:
+    from read_aloud.infrastructure.tts.chatterbox.pipeline import ChatterboxPipeline
+    from read_aloud.infrastructure.tts.gpu_lock import SingleGpuSlotLock
+
+    gpu_pipeline = ChatterboxPipeline(
+        config={"device": "cuda"},
+        workspace=tmp_path,
+        python_executable=Path(sys.executable),
+        gpu_lock=SingleGpuSlotLock(),
+    )
+    cpu_pipeline = ChatterboxPipeline(
+        config={"device": "cpu"},
+        workspace=tmp_path,
+        python_executable=Path(sys.executable),
+        gpu_lock=SingleGpuSlotLock(),
+    )
+    assert gpu_pipeline._ipc_timeout_sec == 300.0
+    assert gpu_pipeline._ipc_max_timeout_sec == 900.0
+    assert cpu_pipeline._ipc_timeout_sec == 600.0
+    assert cpu_pipeline._ipc_max_timeout_sec == 1800.0

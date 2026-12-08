@@ -6,12 +6,18 @@ dedicated ~/.local/share/read-aloud-v2/runtimes/chatterbox/venv Python 3.12 runt
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
+import threading
 import wave
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+_HEARTBEAT_INTERVAL_SEC: float = 30.0
+_EMIT_LOCK = threading.Lock()
 
 
 def _ensure_perth_watermarker() -> None:
@@ -66,8 +72,27 @@ def _save_wav_atomic(wav_tensor: Any, sample_rate: int, output_path: Path) -> No
 
 
 def _emit(payload: dict[str, Any]) -> None:
-    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
+    with _EMIT_LOCK:
+        sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+
+
+@contextlib.contextmanager
+def _heartbeat_loop(interval_sec: float = _HEARTBEAT_INTERVAL_SEC) -> Iterator[None]:
+    """Emit periodic heartbeat frames while a long-running operation is active."""
+    stop_event = threading.Event()
+
+    def _beat() -> None:
+        while not stop_event.wait(interval_sec):
+            _emit({"status": "heartbeat"})
+
+    thread = threading.Thread(target=_beat, name="chatterbox-heartbeat", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop_event.set()
+        thread.join(timeout=1.0)
 
 
 def main() -> int:
@@ -103,10 +128,11 @@ def main() -> int:
 
                 device = str(req.get("device", "cuda"))
                 model_dir = req.get("model_dir")
-                if model_dir:
-                    model = ChatterboxMultilingualTTS.from_local(str(model_dir), device=device)
-                else:
-                    model = ChatterboxMultilingualTTS.from_pretrained(device=device)
+                with _heartbeat_loop():
+                    if model_dir:
+                        model = ChatterboxMultilingualTTS.from_local(str(model_dir), device=device)
+                    else:
+                        model = ChatterboxMultilingualTTS.from_pretrained(device=device)
 
                 gen_params = {
                     "language_id": str(req.get("language_id", "en")),
@@ -139,12 +165,13 @@ def main() -> int:
                 if gen_params.get("audio_prompt_path"):
                     kwargs["audio_prompt_path"] = gen_params["audio_prompt_path"]
 
-                with torch_mod.inference_mode():
-                    wav = model.generate(str(req["text"]), **kwargs)
+                with _heartbeat_loop():
+                    with torch_mod.inference_mode():
+                        wav = model.generate(str(req["text"]), **kwargs)
 
-                sample_rate = int(getattr(model, "sr", 24000))
-                out_path = Path(str(req["output_path"]))
-                _save_wav_atomic(wav, sample_rate, out_path)
+                    sample_rate = int(getattr(model, "sr", 24000))
+                    out_path = Path(str(req["output_path"]))
+                    _save_wav_atomic(wav, sample_rate, out_path)
                 _emit({"status": "ok", "output_path": str(out_path)})
             except Exception as exc:
                 if _is_cuda_oom(exc, torch_mod):

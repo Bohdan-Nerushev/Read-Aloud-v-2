@@ -13,6 +13,9 @@ from read_aloud.infrastructure.tts.gpu_lock import GLOBAL_GPU_LOCK, SingleGpuSlo
 from read_aloud.infrastructure.tts.worker_host import SubprocessWorkerHost
 
 WORKER_SCRIPT = Path(__file__).with_name("worker.py")
+_CUDA_IPC_TIMEOUT_SEC: float = 300.0
+_CPU_IPC_TIMEOUT_SEC: float = 600.0
+_HEARTBEAT_MAX_MULTIPLIER: float = 3.0
 
 
 class ChatterboxPipeline:
@@ -32,9 +35,19 @@ class ChatterboxPipeline:
         self._gpu_lock = gpu_lock
         self._device = str(self._config.get("device", "cuda")).strip().lower()
         self._requires_gpu = self._device.startswith("cuda")
+        self._ipc_timeout_sec = self._resolve_ipc_timeout_sec()
+        self._ipc_max_timeout_sec = self._ipc_timeout_sec * _HEARTBEAT_MAX_MULTIPLIER
         self._holds_gpu_lock = False
         self._host: SubprocessWorkerHost | None = None
         self._post_pool: ThreadPoolExecutor | None = None
+
+    def _resolve_ipc_timeout_sec(self) -> float:
+        configured = self._config.get("ipc_timeout_sec")
+        if configured is not None:
+            value = float(configured)
+            if value > 0.0:
+                return value
+        return _CUDA_IPC_TIMEOUT_SEC if self._requires_gpu else _CPU_IPC_TIMEOUT_SEC
 
     @property
     def engine_id(self) -> str:
@@ -73,7 +86,8 @@ class ChatterboxPipeline:
                     "repetition_penalty": float(self._config.get("repetition_penalty", 2.0)),
                     "audio_prompt_path": str(audio_prompt) if audio_prompt else None,
                 },
-                timeout=180.0,
+                timeout=self._ipc_timeout_sec,
+                max_timeout=self._ipc_max_timeout_sec,
             )
             if resp.get("status") == "oom":
                 raise OomError(str(resp.get("error", "CUDA Out of Memory during Chatterbox INIT.")))
@@ -98,7 +112,8 @@ class ChatterboxPipeline:
                 "text": chunk.text,
                 "output_path": str(output_path),
             },
-            timeout=180.0,
+            timeout=self._ipc_timeout_sec,
+            max_timeout=self._ipc_max_timeout_sec,
         )
         status = resp.get("status")
         if status == "oom":

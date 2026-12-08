@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1796680503.9801679,
-    "seen": 1796680550.1784625,
-    "ast_hash": "c4058fb5f1617046ab0904ac9cc2e7d9",
+    "mtime": 1796724439.0738719,
+    "seen": 1796724467.3058307,
+    "ast_hash": "b5583ef8806109f261da69d810d0fa3c",
     "semantic_hash": ""
   },
   "README.md": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/tts/chatterbox/pipeline.py": {
-    "mtime": 1796680503.9814599,
-    "seen": 1796680550.1785135,
-    "ast_hash": "aae5162b6a786dd42d1382cf6ffafbdd",
+    "mtime": 1796725682.1337187,
+    "seen": 1796725711.2698414,
+    "ast_hash": "c1c5babeaa52e8bb7dfe00a3218de2d3",
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/tts/chatterbox/plugin.py": {
@@ -342,9 +342,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/tts/chatterbox/worker.py": {
-    "mtime": 1796680503.9814599,
-    "seen": 1796680550.1785157,
-    "ast_hash": "8aca10ce9f631f8859c82026677c2bfd",
+    "mtime": 1796725688.6707017,
+    "seen": 1796725711.2698438,
+    "ast_hash": "ae4a7aae78fae1e994a897708260766d",
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/tts/edge/pipeline.py": {
@@ -390,9 +390,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/tts/worker_host.py": {
-    "mtime": 1796680503.9824598,
-    "seen": 1796680550.1785302,
-    "ast_hash": "2341e01ca4313cadc35d1cbc326f86ea",
+    "mtime": 1796725682.030719,
+    "seen": 1796725711.269854,
+    "ast_hash": "b0b8f1dad454d9c986b32159631004e0",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/dialogs/cancel_dialog.py": {
@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_worker_host_and_registry.py": {
-    "mtime": 1796680503.9868677,
-    "seen": 1796680550.1785927,
-    "ast_hash": "192ea31c9200b4bbb562e344cca9da65",
+    "mtime": 1796725695.942683,
+    "seen": 1796725711.2698987,
+    "ast_hash": "c73a138e7a2336b1e9f403ad115d02e5",
     "semantic_hash": ""
   },
   "tests/unit/test_workspace_manager.py": {
