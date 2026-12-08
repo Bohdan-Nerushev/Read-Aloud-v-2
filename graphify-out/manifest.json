@@ -414,15 +414,15 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/chatterbox_panel.py": {
-    "mtime": 1796680503.9834597,
-    "seen": 1796680550.1785488,
-    "ast_hash": "feab37e2fa8a7a336827546da1b620b5",
+    "mtime": 1796721616.0186388,
+    "seen": 1796721641.5015445,
+    "ast_hash": "11452e423b80ef8c01bca00675d48fce",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/edge_panel.py": {
-    "mtime": 1796680503.9834597,
-    "seen": 1796680550.1785498,
-    "ast_hash": "0fa5f17b0c8801ee09dc60e333e87e5d",
+    "mtime": 1796721615.9856389,
+    "seen": 1796721641.501546,
+    "ast_hash": "09a37a50446b50d43a270523d657b06f",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/engine_panels/piper_panel.py": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/main_window.py": {
-    "mtime": 1796680503.9834597,
-    "seen": 1796680550.1785533,
-    "ast_hash": "e5b061d7531aa112237e9c9b57b3f60a",
+    "mtime": 1796722045.8624613,
+    "seen": 1796722053.5170379,
+    "ast_hash": "48be70a278cf243722c80d287422350e",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/presenter.py": {
@@ -498,9 +498,9 @@
     "semantic_hash": ""
   },
   "tests/ui/test_main_window_headless.py": {
-    "mtime": 1796680503.9860263,
-    "seen": 1796680550.1785767,
-    "ast_hash": "617d162db52777e8be4c4564441aad54",
+    "mtime": 1796722045.8964612,
+    "seen": 1796722053.5170653,
+    "ast_hash": "d316c3d2bbafd1e97e676e2d64f56b0d",
     "semantic_hash": ""
   },
   "tests/ui/test_widgets_and_theme.py": {

@@ -836,3 +836,16 @@ def test_mouse_wheel_never_changes_settings_but_dropdown_click_works(qtbot) -> N
     qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=item_rect.center())
     qtbot.wait(20)
     assert window.format_combo.currentIndex() == target_idx
+
+
+def test_header_displays_app_logo_before_title(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    assert window.app_logo_label.isVisible()
+    pixmap = window.app_logo_label.pixmap()
+    assert not pixmap.isNull()
+    assert pixmap.width() > 0
+    assert pixmap.height() > 0

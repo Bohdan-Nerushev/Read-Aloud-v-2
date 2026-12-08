@@ -123,6 +123,15 @@ class MainWindow(QMainWindow):
         header_layout.setContentsMargins(12, 8, 12, 8)
         header_layout.setSpacing(10)
 
+        self.app_logo_label = QLabel()
+        self.app_logo_label.setObjectName("appLogo")
+        self.app_logo_label.setFixedSize(28, 28)
+        app_icon = self.windowIcon()
+        if not app_icon.isNull():
+            self.app_logo_label.setPixmap(app_icon.pixmap(28, 28))
+        else:
+            self.app_logo_label.hide()
+
         title = QLabel("Read-Aloud Studio")
         title.setProperty("role", "appTitle")
         self.global_pause_btn = QPushButton("Pause All")
@@ -131,6 +140,7 @@ class MainWindow(QMainWindow):
         self.logs_btn = QPushButton("Logs")
         self.model_status_pill = ModelStatusPill()
 
+        header_layout.addWidget(self.app_logo_label)
         header_layout.addWidget(title)
         header_layout.addStretch(1)
         header_layout.addWidget(self.global_pause_btn)

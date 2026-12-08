@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtWidgets import QComboBox, QLabel, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QSpinBox, QVBoxLayout, QWidget
 
 from read_aloud.infrastructure.tts.edge.catalog import (
     EDGE_LANGUAGE_NAMES,
@@ -66,13 +66,6 @@ class EdgeSettingsPanel(EngineSettingsPanel):
         self._add_form_row(form, "Volume:", self.volume_spin)
 
         root.addLayout(form)
-
-        self.note_label = QLabel(
-            "Online synthesis uses 0 MB local model memory. Requires internet access."
-        )
-        self.note_label.setProperty("role", "secondary")
-        self.note_label.setWordWrap(True)
-        root.addWidget(self.note_label)
 
         self._select_language(DEFAULT_EDGE_LANGUAGE)
 

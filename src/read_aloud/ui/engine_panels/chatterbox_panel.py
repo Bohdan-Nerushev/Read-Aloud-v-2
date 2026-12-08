@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -128,13 +127,6 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         self._add_form_row(form, "Model weights:", self.weights_widget)
 
         root.addLayout(form)
-
-        self.oom_hint_label = QLabel(
-            "6 GB VRAM safe mode: single GPU worker with automatic CUDA OOM CPU fallback."
-        )
-        self.oom_hint_label.setProperty("role", "secondary")
-        self.oom_hint_label.setWordWrap(True)
-        root.addWidget(self.oom_hint_label)
 
         self.ref_browse_btn.clicked.connect(self._on_browse_reference)
         self.ref_clear_btn.clicked.connect(self._on_clear_reference)
