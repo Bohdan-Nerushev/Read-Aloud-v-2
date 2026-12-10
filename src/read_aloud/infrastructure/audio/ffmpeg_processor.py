@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import array
 import json
+import logging
 import math
 import os
 import re
@@ -17,6 +18,7 @@ from typing import Final
 from read_aloud.domain.configs import ExportConfig, ExportFormat
 from read_aloud.domain.errors import FatalError, StorageError, TransientError, ValidationError
 
+_logger = logging.getLogger("read_aloud")
 _MIN_RMS_THRESHOLD: Final[float] = 1e-5
 _UNSAFE_FILENAME_RE: Final[re.Pattern[str]] = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -86,6 +88,10 @@ class FfmpegAudioProcessor:
         out_tmp = output_path.with_name(f"{output_path.name}.tmp")
 
         try:
+            _logger.info(
+                "FFmpeg post_process_chunk started",
+                extra={"output_file": output_path.name, "paragraph_end": paragraph_end},
+            )
             self._run_ffmpeg(
                 [
                     "-y",
@@ -112,7 +118,17 @@ class FfmpegAudioProcessor:
                 final_output_wav=output_path,
                 pause_sec=pause_sec,
             )
+            _logger.info(
+                "FFmpeg post_process_chunk completed",
+                extra={"output_file": output_path.name, "duration_sec": round(total_duration, 3)},
+            )
             return total_duration
+        except Exception as exc:
+            _logger.error(
+                "FFmpeg post_process_chunk failed",
+                extra={"output_file": output_path.name, "error": str(exc)},
+            )
+            raise
         finally:
             norm_tmp.unlink(missing_ok=True)
             out_tmp.unlink(missing_ok=True)
@@ -148,6 +164,14 @@ class FfmpegAudioProcessor:
         concat_file = Path(concat_name)
 
         try:
+            _logger.info(
+                "FFmpeg export_audiobook started",
+                extra={
+                    "output_file": target_path.name,
+                    "format": export_config.format.value,
+                    "chunk_count": len(resolved_chunks),
+                },
+            )
             with os.fdopen(concat_fd, "w", encoding="utf-8") as handle:
                 for chunk_path in resolved_chunks:
                     escaped = str(chunk_path).replace("'", "'\\''")
@@ -189,9 +213,27 @@ class FfmpegAudioProcessor:
                 raise FatalError(f"Exported audio failed ffprobe duration validation: '{target_path.name}'")
 
             os.replace(tmp_output, target_path)
+            _logger.info(
+                "FFmpeg export_audiobook completed",
+                extra={
+                    "output_file": target_path.name,
+                    "format": export_config.format.value,
+                    "duration_sec": round(duration, 3),
+                },
+            )
             return target_path
         except OSError as exc:
+            _logger.error(
+                "FFmpeg export_audiobook failed",
+                extra={"output_file": target_path.name, "error": str(exc)},
+            )
             raise StorageError(f"Failed to finalize exported file '{target_path}': {exc}") from exc
+        except Exception as exc:
+            _logger.error(
+                "FFmpeg export_audiobook failed",
+                extra={"output_file": target_path.name, "error": str(exc)},
+            )
+            raise
         finally:
             concat_file.unlink(missing_ok=True)
             tmp_output.unlink(missing_ok=True)

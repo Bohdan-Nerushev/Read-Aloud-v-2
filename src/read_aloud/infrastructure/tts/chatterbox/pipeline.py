@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -12,6 +13,7 @@ from read_aloud.domain.models import Chunk
 from read_aloud.infrastructure.tts.gpu_lock import GLOBAL_GPU_LOCK, SingleGpuSlotLock
 from read_aloud.infrastructure.tts.worker_host import SubprocessWorkerHost
 
+_logger = logging.getLogger("read_aloud")
 WORKER_SCRIPT = Path(__file__).with_name("worker.py")
 _CUDA_IPC_TIMEOUT_SEC: float = 300.0
 _CPU_IPC_TIMEOUT_SEC: float = 600.0
@@ -57,6 +59,11 @@ class ChatterboxPipeline:
         if self._host is not None and self._host.is_alive():
             return
 
+        if not self._config.get("worker_command") and not self._python_executable.is_file():
+            raise FatalError(
+                f"Chatterbox Python runtime not found at '{self._python_executable}'."
+            )
+
         if self._requires_gpu:
             if not self._gpu_lock.acquire("chatterbox-gpu", blocking=False):
                 raise FatalError(
@@ -68,6 +75,7 @@ class ChatterboxPipeline:
         env = {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
         host = SubprocessWorkerHost(self._build_command(), env=env, cwd=self._workspace)
         try:
+            _logger.info("Starting Chatterbox worker", extra={"device": self._device})
             host.start()
             raw_lang = self._config.get("language_id") or self._config.get("language") or "en"
             model_dir = self._config.get("model_dir") or self._config.get("weights_dir")
@@ -92,12 +100,22 @@ class ChatterboxPipeline:
             if resp.get("status") == "oom":
                 raise OomError(str(resp.get("error", "CUDA Out of Memory during Chatterbox INIT.")))
             if resp.get("status") != "ok":
-                raise FatalError(f"Chatterbox worker INIT failed: {resp.get('error', resp)}")
+                tail = host.stderr_tail(settle_sec=0.05)
+                detail = f" | stderr: {tail}" if tail else ""
+                raise FatalError(f"Chatterbox worker INIT failed: {resp.get('error', resp)}{detail}")
             self._host = host
             self._post_pool = ThreadPoolExecutor(
                 max_workers=2, thread_name_prefix="chatterbox-post"
             )
-        except Exception:
+            _logger.info(
+                "Chatterbox worker initialized",
+                extra={"device": self._device, "sample_rate": resp.get("sample_rate")},
+            )
+        except Exception as exc:
+            _logger.error(
+                "Chatterbox pipeline start failed",
+                extra={"error": str(exc), "stderr_tail": host.stderr_tail()[-500:]},
+            )
             host.stop(timeout_sec=3.0)
             self._release_gpu_lock()
             raise
@@ -121,7 +139,13 @@ class ChatterboxPipeline:
             self.stop(timeout_sec=3.0)
             raise OomError(err_msg)
         if status != "ok":
-            raise FatalError(f"Chatterbox synthesis failed: {resp.get('error', resp)}")
+            tail = self._host.stderr_tail(settle_sec=0.05)
+            detail = f" | stderr: {tail}" if tail else ""
+            _logger.error(
+                "Chatterbox synthesis failed",
+                extra={"chunk_index": chunk.index, "error": str(resp.get("error", resp))},
+            )
+            raise FatalError(f"Chatterbox synthesis failed: {resp.get('error', resp)}{detail}")
         return Path(resp["output_path"])
 
     def synthesize_pipelined(

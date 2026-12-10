@@ -146,3 +146,40 @@ def configure_jsonl_logger(
     handler.setFormatter(RedactingJsonlFormatter(home_dir=home_dir))
     logger.addHandler(handler)
     return logger
+
+
+def clear_log_files(log_path: Path, *, logger_name: str = "read_aloud") -> None:
+    """Truncate the active log file under its handler lock and remove numeric rotated backups."""
+    target = Path(log_path)
+    resolved_target = target.resolve()
+    logger = logging.getLogger(logger_name)
+
+    matched_handler = False
+    for handler in list(logger.handlers):
+        if not isinstance(handler, logging.FileHandler):
+            continue
+        base_filename = getattr(handler, "baseFilename", None)
+        if not base_filename or Path(base_filename).resolve() != resolved_target:
+            continue
+        matched_handler = True
+        handler.acquire()
+        try:
+            handler.flush()
+            if handler.stream is not None:
+                handler.stream.seek(0)
+                handler.stream.truncate(0)
+                handler.stream.flush()
+            elif target.is_file():
+                target.write_bytes(b"")
+        finally:
+            handler.release()
+
+    if not matched_handler and target.is_file():
+        with target.open("r+b") as handle:
+            handle.truncate(0)
+
+    if target.parent.is_dir():
+        prefix_len = len(target.name) + 1
+        for candidate in target.parent.glob(f"{target.name}.*"):
+            if candidate.is_file() and candidate.name[prefix_len:].isdigit():
+                candidate.unlink(missing_ok=True)

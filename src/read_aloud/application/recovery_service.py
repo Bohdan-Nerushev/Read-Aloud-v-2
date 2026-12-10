@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +11,8 @@ from typing import Protocol
 from read_aloud.application.event_bus import EventBus
 from read_aloud.domain.models import Chunk, ChunkStatus, JobStatus
 from read_aloud.domain.ports import JobRepositoryPort
+
+_logger = logging.getLogger("read_aloud")
 
 _INTERRUPTED_JOB_STATUSES = frozenset(
     {JobStatus.RUNNING, JobStatus.POST_PROCESSING, JobStatus.CANCELLING}
@@ -36,6 +39,7 @@ class RecoveryReport:
     recovered_job_ids: list[str] = field(default_factory=list)
     reset_chunks: int = 0
     removed_tmp_files: int = 0
+    removed_orphaned_workspaces: int = 0
 
 
 class RecoveryService:
@@ -52,17 +56,25 @@ class RecoveryService:
         self._event_bus = event_bus
 
     def reconcile(self) -> RecoveryReport:
-        """Transition interrupted jobs to PAUSED, clean *.tmp files, and verify DONE chunks."""
+        """Transition interrupted jobs to PAUSED, clean stale artifacts, and verify DONE chunks."""
         report = RecoveryReport()
+        active_workspace_dirs: set[Path] = set()
+        cleanup_stale = getattr(self._workspace_manager, "cleanup_stale_artifacts", None)
 
         for job in self._repo.list_jobs():
+            if job.workspace_dir is not None:
+                active_workspace_dirs.add(job.workspace_dir)
+
             if job.status in _TERMINAL_JOB_STATUSES:
                 continue
 
             if job.workspace_dir and job.workspace_dir.exists():
-                report.removed_tmp_files += self._workspace_manager.cleanup_tmp_files(
-                    job.workspace_dir
-                )
+                if callable(cleanup_stale):
+                    report.removed_tmp_files += cleanup_stale(job.workspace_dir)
+                else:
+                    report.removed_tmp_files += self._workspace_manager.cleanup_tmp_files(
+                        job.workspace_dir
+                    )
 
             chunks = self._repo.get_chunks(job.id)
             valid_done = 0
@@ -85,6 +97,20 @@ class RecoveryService:
                 self._repo.update_job_status(job.id, JobStatus.PAUSED)
                 report.recovered_job_ids.append(job.id)
 
+        cleanup_orphaned = getattr(self._workspace_manager, "cleanup_orphaned_workspaces", None)
+        if callable(cleanup_orphaned):
+            report.removed_orphaned_workspaces = cleanup_orphaned(active_workspace_dirs)
+
+        _logger.info(
+            "Startup recovery reconcile completed",
+            extra={
+                "recovered_count": len(report.recovered_job_ids),
+                "reset_chunks": report.reset_chunks,
+                "removed_tmp_files": report.removed_tmp_files,
+                "removed_orphaned_workspaces": report.removed_orphaned_workspaces,
+            },
+        )
+
         if self._event_bus is not None:
             self._event_bus.publish(
                 "recovery.completed",
@@ -92,6 +118,7 @@ class RecoveryService:
                     "recovered_job_ids": list(report.recovered_job_ids),
                     "reset_chunks": report.reset_chunks,
                     "removed_tmp_files": report.removed_tmp_files,
+                    "removed_orphaned_workspaces": report.removed_orphaned_workspaces,
                 },
             )
         return report

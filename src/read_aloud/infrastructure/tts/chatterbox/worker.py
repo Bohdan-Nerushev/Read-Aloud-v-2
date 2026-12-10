@@ -47,28 +47,38 @@ def _is_cuda_oom(exc: BaseException, torch_mod: Any) -> bool:
     return "out of memory" in msg and ("cuda" in msg or "cublas" in msg or "gpu" in msg)
 
 
+def _log_stderr(msg: str) -> None:
+    sys.stderr.write(f"[chatterbox-worker] {msg}\n")
+    sys.stderr.flush()
+
+
 def _save_wav_atomic(wav_tensor: Any, sample_rate: int, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = output_path.with_suffix(output_path.suffix + ".tmp")
     try:
-        import torchaudio  # type: ignore[import-not-found]
+        try:
+            import torchaudio  # type: ignore[import-not-found]
 
-        tensor = wav_tensor.detach().cpu()
-        if tensor.ndim == 1:
-            tensor = tensor.unsqueeze(0)
-        torchaudio.save(str(tmp_path), tensor, sample_rate, format="wav")
+            tensor = wav_tensor.detach().cpu()
+            if tensor.ndim == 1:
+                tensor = tensor.unsqueeze(0)
+            torchaudio.save(str(tmp_path), tensor, sample_rate, format="wav")
+        except Exception as exc:
+            _log_stderr(f"torchaudio.save failed ({exc}); falling back to stdlib wave.")
+            # Fallback to stdlib wave if torchaudio backend is unavailable.
+            import numpy as np  # type: ignore[import-not-found]
+
+            arr = wav_tensor.detach().cpu().numpy().squeeze()
+            pcm16 = (np.clip(arr, -1.0, 1.0) * 32767.0).astype(np.int16)
+            with wave.open(str(tmp_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(sample_rate)
+                wf.writeframes(pcm16.tobytes())
+        os.replace(tmp_path, output_path)
     except Exception:
-        # Fallback to stdlib wave if torchaudio backend is unavailable.
-        import numpy as np  # type: ignore[import-not-found]
-
-        arr = wav_tensor.detach().cpu().numpy().squeeze()
-        pcm16 = (np.clip(arr, -1.0, 1.0) * 32767.0).astype(np.int16)
-        with wave.open(str(tmp_path), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(sample_rate)
-            wf.writeframes(pcm16.tobytes())
-    os.replace(tmp_path, output_path)
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def _emit(payload: dict[str, Any]) -> None:
@@ -128,6 +138,10 @@ def main() -> int:
 
                 device = str(req.get("device", "cuda"))
                 model_dir = req.get("model_dir")
+                _log_stderr(
+                    f"INIT started (device={device}, lang={req.get('language_id', 'en')}, "
+                    f"local={bool(model_dir)})"
+                )
                 with _heartbeat_loop():
                     if model_dir:
                         model = ChatterboxMultilingualTTS.from_local(str(model_dir), device=device)
@@ -142,8 +156,11 @@ def main() -> int:
                     "repetition_penalty": float(req.get("repetition_penalty", 2.0)),
                     "audio_prompt_path": req.get("audio_prompt_path"),
                 }
-                _emit({"status": "ok", "sample_rate": int(getattr(model, "sr", 24000))})
+                sr = int(getattr(model, "sr", 24000))
+                _log_stderr(f"INIT completed (sample_rate={sr})")
+                _emit({"status": "ok", "sample_rate": sr})
             except Exception as exc:
+                _log_stderr(f"INIT failed: {exc}")
                 if torch_mod is not None and _is_cuda_oom(exc, torch_mod):
                     _emit({"status": "oom", "error": str(exc)})
                     return 2
@@ -155,6 +172,13 @@ def main() -> int:
                 _emit({"status": "error", "error": "Chatterbox model is not initialized."})
                 continue
             try:
+                audio_prompt = gen_params.get("audio_prompt_path")
+                if audio_prompt and not Path(str(audio_prompt)).expanduser().is_file():
+                    msg = f"Reference audio file not found: {audio_prompt}"
+                    _log_stderr(f"SYNTHESIZE failed: {msg}")
+                    _emit({"status": "error", "error": msg})
+                    continue
+
                 kwargs: dict[str, Any] = {
                     "language_id": gen_params["language_id"],
                     "exaggeration": gen_params["exaggeration"],
@@ -162,8 +186,8 @@ def main() -> int:
                     "temperature": gen_params["temperature"],
                     "repetition_penalty": gen_params["repetition_penalty"],
                 }
-                if gen_params.get("audio_prompt_path"):
-                    kwargs["audio_prompt_path"] = gen_params["audio_prompt_path"]
+                if audio_prompt:
+                    kwargs["audio_prompt_path"] = audio_prompt
 
                 with _heartbeat_loop():
                     with torch_mod.inference_mode():
@@ -172,8 +196,12 @@ def main() -> int:
                     sample_rate = int(getattr(model, "sr", 24000))
                     out_path = Path(str(req["output_path"]))
                     _save_wav_atomic(wav, sample_rate, out_path)
+                cuda_mod = getattr(torch_mod, "cuda", None)
+                if cuda_mod is not None and cuda_mod.is_available():
+                    cuda_mod.empty_cache()
                 _emit({"status": "ok", "output_path": str(out_path)})
             except Exception as exc:
+                _log_stderr(f"SYNTHESIZE failed: {exc}")
                 if _is_cuda_oom(exc, torch_mod):
                     _emit({"status": "oom", "error": str(exc)})
                     return 2

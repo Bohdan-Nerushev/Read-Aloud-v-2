@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import selectors
 import signal
 import subprocess
+import threading
 import time
+from collections import deque
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import psutil
 
 from read_aloud.domain.errors import FatalError
+
+_logger = logging.getLogger("read_aloud")
+_STDERR_BUFFER_LINES = 200
 
 
 class SubprocessWorkerHost:
@@ -34,6 +40,9 @@ class SubprocessWorkerHost:
         self._cwd = cwd
         self._proc: subprocess.Popen[str] | None = None
         self._pgid: int | None = None
+        self._stderr_lines: deque[str] = deque(maxlen=_STDERR_BUFFER_LINES)
+        self._stderr_lock = threading.Lock()
+        self._stderr_thread: threading.Thread | None = None
 
     @property
     def pid(self) -> int | None:
@@ -46,6 +55,8 @@ class SubprocessWorkerHost:
     def start(self) -> None:
         if self._proc is not None and self._proc.poll() is None:
             return
+        with self._stderr_lock:
+            self._stderr_lines.clear()
         self._proc = subprocess.Popen(
             self._command,
             stdin=subprocess.PIPE,
@@ -61,6 +72,24 @@ class SubprocessWorkerHost:
             self._pgid = os.getpgid(self._proc.pid)
         except ProcessLookupError:
             self._pgid = self._proc.pid
+
+        if self._proc.stderr is not None:
+            self._stderr_thread = threading.Thread(
+                target=self._drain_stderr,
+                args=(self._proc.stderr,),
+                daemon=True,
+                name=f"worker-stderr-{self._proc.pid}",
+            )
+            self._stderr_thread.start()
+
+        _logger.info(
+            "Worker subprocess started",
+            extra={
+                "pid": self._proc.pid,
+                "pgid": self._pgid,
+                "executable": Path(self._command[0]).name if self._command else "",
+            },
+        )
 
     def is_alive(self) -> bool:
         if self._proc is None:
@@ -107,6 +136,10 @@ class SubprocessWorkerHost:
             self._proc.stdin.flush()
         except OSError as exc:
             stderr_text = self._read_stderr_safe()
+            _logger.error(
+                "Worker IPC write failed",
+                extra={"pid": self.pid, "error": str(exc), "stderr_tail": stderr_text[-500:]},
+            )
             raise FatalError(f"Failed to send IPC request to worker: {exc} ({stderr_text})") from exc
 
         started = time.monotonic()
@@ -123,6 +156,10 @@ class SubprocessWorkerHost:
             line = self._readline(timeout=effective_timeout)
             if not line:
                 stderr_text = self._read_stderr_safe()
+                _logger.error(
+                    "Worker closed stdout before responding",
+                    extra={"pid": self.pid, "stderr_tail": stderr_text[-500:]},
+                )
                 raise FatalError(f"Worker closed stdout before responding: {stderr_text}")
 
             try:
@@ -174,9 +211,34 @@ class SubprocessWorkerHost:
             self._reap_all(proc, tracked_pids)
             self._verify_no_survivors(tracked_pids)
         finally:
+            self._join_stderr_thread(timeout=0.5)
             self._close_pipes(proc)
             self._proc = None
             self._pgid = None
+            _logger.info("Worker subprocess stopped", extra={"pid": proc.pid, "pgid": pgid})
+
+    def stderr_tail(self, *, settle_sec: float = 0.0) -> str:
+        """Return buffered recent stderr lines from the worker process."""
+        if settle_sec > 0.0 and self._stderr_thread is not None and self._stderr_thread.is_alive():
+            time.sleep(settle_sec)
+        with self._stderr_lock:
+            return "\n".join(self._stderr_lines)
+
+    def _drain_stderr(self, pipe: IO[str]) -> None:
+        try:
+            for line in iter(pipe.readline, ""):
+                stripped = line.rstrip("\r\n")
+                if stripped:
+                    with self._stderr_lock:
+                        self._stderr_lines.append(stripped)
+        except (OSError, ValueError):
+            pass
+
+    def _join_stderr_thread(self, *, timeout: float) -> None:
+        thread = self._stderr_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=timeout)
+        self._stderr_thread = None
 
     def _readline(self, *, timeout: float | None) -> str:
         assert self._proc is not None and self._proc.stdout is not None
@@ -188,20 +250,23 @@ class SubprocessWorkerHost:
             selector.register(self._proc.stdout, selectors.EVENT_READ)
             events = selector.select(timeout=timeout)
             if not events:
+                stderr_text = self._read_stderr_safe()
+                _logger.error(
+                    "Worker IPC timed out",
+                    extra={"pid": self.pid, "timeout_sec": timeout, "stderr_tail": stderr_text[-500:]},
+                )
                 raise FatalError(f"Worker IPC timed out after {timeout:.1f}s.")
             return self._proc.stdout.readline()
         finally:
             selector.close()
 
     def _read_stderr_safe(self) -> str:
-        if self._proc is None or self._proc.stderr is None:
-            return ""
-        if self._proc.poll() is None:
-            return ""
-        try:
-            return self._proc.stderr.read().strip()[-500:]
-        except OSError:
-            return ""
+        if self._proc is not None and self._proc.poll() is not None:
+            thread = self._stderr_thread
+            if thread is not None and thread.is_alive():
+                thread.join(timeout=0.1)
+            return self.stderr_tail()[-500:]
+        return self.stderr_tail(settle_sec=0.05)[-500:]
 
     def _snapshot_tracked_pids(self, root_pid: int) -> set[int]:
         pids: set[int] = {root_pid}

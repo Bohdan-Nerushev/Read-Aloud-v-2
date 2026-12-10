@@ -127,18 +127,39 @@ class JobWorkspaceManager:
 
     def cleanup_tmp_files(self, workspace_dir: Path) -> int:
         """Remove leftover *.tmp files inside a workspace directory and return the count removed."""
+        return self._cleanup_patterns(workspace_dir, ("*.tmp",))
+
+    def cleanup_stale_artifacts(self, workspace_dir: Path) -> int:
+        """Remove leftover *.tmp and *.raw.wav files inside a confined workspace directory."""
+        return self._cleanup_patterns(workspace_dir, ("*.tmp", "*.raw.wav"))
+
+    def cleanup_orphaned_workspaces(self, active_workspace_dirs: set[Path]) -> int:
+        """Delete top-level subdirectories under jobs_root not referenced by any active job."""
+        if not self._jobs_root.exists():
+            return 0
+        resolved_active = {path.resolve() for path in active_workspace_dirs}
+        removed = 0
+        for entry in self._jobs_root.iterdir():
+            if not entry.is_dir():
+                continue
+            if entry.resolve() not in resolved_active and self.delete_workspace(entry):
+                removed += 1
+        return removed
+
+    def _cleanup_patterns(self, workspace_dir: Path, patterns: tuple[str, ...]) -> int:
         resolved_target = self._ensure_confined(workspace_dir)
         if not resolved_target.exists():
             return 0
 
         removed = 0
-        for tmp_file in resolved_target.rglob("*.tmp"):
-            if tmp_file.is_file():
-                try:
-                    tmp_file.unlink()
-                    removed += 1
-                except OSError as exc:
-                    raise StorageError(f"Failed to remove temp file '{tmp_file}': {exc}") from exc
+        for pattern in patterns:
+            for artifact in resolved_target.rglob(pattern):
+                if artifact.is_file():
+                    try:
+                        artifact.unlink()
+                        removed += 1
+                    except OSError as exc:
+                        raise StorageError(f"Failed to remove temp file '{artifact}': {exc}") from exc
         return removed
 
     def _ensure_confined(self, workspace_dir: Path) -> Path:

@@ -9,6 +9,7 @@ optional SHA-256 verification via HuggingFace X-Linked-Etag headers, and atomic
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 import ssl
@@ -51,6 +52,7 @@ _PIPER_VOICE_RE: Final[re.Pattern[str]] = re.compile(
 _SHA256_HEX_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{64}$")
 _CHUNK_BYTES: Final[int] = 65_536
 _USER_AGENT: Final[str] = "Read-Aloud-v2/0.1 (trusted-weights-downloader)"
+_logger = logging.getLogger("read_aloud")
 
 
 class UntrustedSourceError(ValueError):
@@ -310,6 +312,10 @@ class TrustedModelDownloader:
         try:
             target_dir, files = self._resolve_plan(engine_id, options)
         except Exception as exc:
+            _logger.error(
+                "Model download plan failed",
+                extra={"engine_id": engine_id, "error": str(exc)},
+            )
             on_failed(str(exc))
             return
 
@@ -356,6 +362,10 @@ class TrustedModelDownloader:
         try:
             target_dir.mkdir(parents=True, exist_ok=True)
             total_files = max(1, len(files))
+            _logger.info(
+                "Model download started",
+                extra={"engine_id": engine_id, "file_count": len(files)},
+            )
 
             for idx, spec in enumerate(files):
                 if cancel_event.is_set():
@@ -384,11 +394,20 @@ class TrustedModelDownloader:
             if cancel_event.is_set():
                 raise _DownloadCancelled()
 
+            _logger.info(
+                "Model download completed",
+                extra={"engine_id": engine_id, "file_count": len(files)},
+            )
             on_progress(100, "Model weights downloaded and verified")
             on_finished(target_dir)
         except _DownloadCancelled:
+            _logger.info("Model download cancelled", extra={"engine_id": engine_id})
             return
         except Exception as exc:
+            _logger.error(
+                "Model download failed",
+                extra={"engine_id": engine_id, "error": str(exc)},
+            )
             on_failed(f"Download failed: {exc}")
         finally:
             with self._lock:

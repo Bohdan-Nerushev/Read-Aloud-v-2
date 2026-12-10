@@ -547,8 +547,6 @@ class JobOrchestrator:
                     final_chunk_path,
                     paragraph_end=chunk.paragraph_end,
                 )
-                if raw_path != final_chunk_path and raw_path.exists():
-                    raw_path.unlink(missing_ok=True)
             except OomError as exc:
                 self._repo.update_chunk_status(
                     job_id, chunk.index, ChunkStatus.PENDING, error=str(exc)
@@ -588,6 +586,9 @@ class JobOrchestrator:
                 )
                 _logger.error("Job failed", extra={"job_id": job_id, "error": str(exc)})
                 return JobStatus.FAILED
+            finally:
+                if raw_path != final_chunk_path:
+                    raw_path.unlink(missing_ok=True)
 
             self._repo.update_chunk_status(
                 job_id,

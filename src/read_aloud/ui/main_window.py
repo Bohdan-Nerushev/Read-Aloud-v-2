@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from read_aloud.domain.configs import ExportFormat
+from read_aloud.domain.errors import ReadAloudError, ValidationError
 from read_aloud.domain.models import EngineSnapshot, Job, JobStatus, RuntimeMetrics, SystemResources
 from read_aloud.ui.dialogs.cancel_dialog import CancelJobDialog
 from read_aloud.ui.dialogs.delete_weights_dialog import DeleteWeightsDialog
@@ -90,6 +91,8 @@ class MainWindow(QMainWindow):
         self.registry = registry or create_default_registry()
 
         self._selected_source_path: Path | None = None
+        self._selected_source_paths: list[Path] = []
+        self._auto_output_name: str = ""
         self._output_dir: Path = (
             Path(default_output_dir)
             if default_output_dir is not None
@@ -443,9 +446,32 @@ class MainWindow(QMainWindow):
 
     def set_source_file(self, path: Path) -> None:
         self._selected_source_path = path
+        self._selected_source_paths = [path]
         self.active_file_label.setText(str(path))
-        if not self.output_name_edit.text().strip():
+        self.active_file_label.setToolTip(str(path))
+        self.output_name_edit.setEnabled(True)
+        self.output_name_edit.setPlaceholderText("Derived from TXT filename")
+        current = self.output_name_edit.text().strip()
+        if not current or current == self._auto_output_name:
             self.output_name_edit.setText(path.stem)
+            self._auto_output_name = path.stem
+        self.validation_label.hide()
+
+    def set_source_files(self, paths: list[Path]) -> None:
+        if not paths:
+            return
+        if len(paths) == 1:
+            self.set_source_file(paths[0])
+            return
+        self._selected_source_paths = list(paths)
+        self._selected_source_path = paths[0]
+        self.active_file_label.setText(f"{len(paths)} files selected")
+        self.active_file_label.setToolTip("\n".join(str(p) for p in paths))
+        if self.output_name_edit.text().strip() == self._auto_output_name:
+            self.output_name_edit.clear()
+            self._auto_output_name = ""
+        self.output_name_edit.setEnabled(False)
+        self.output_name_edit.setPlaceholderText("Using source filenames")
         self.validation_label.hide()
 
     def set_output_dir(self, path: Path) -> None:
@@ -557,14 +583,14 @@ class MainWindow(QMainWindow):
         self._logs_dialog = None
 
     def _on_select_txt(self) -> None:
-        chosen, _ = QFileDialog.getOpenFileName(
+        chosen, _ = QFileDialog.getOpenFileNames(
             self,
-            "Select Book TXT File",
+            "Select Book TXT Files",
             "",
             "Text Files (*.txt);;All Files (*)",
         )
         if chosen:
-            self.set_source_file(Path(chosen))
+            self.set_source_files([Path(p) for p in chosen])
 
     def _on_select_output_dir(self) -> None:
         chosen = QFileDialog.getExistingDirectory(
@@ -584,7 +610,10 @@ class MainWindow(QMainWindow):
         self.validation_label.hide()
 
     def _on_add_to_queue(self) -> None:
-        if self._selected_source_path is None:
+        paths = self._selected_source_paths or (
+            [self._selected_source_path] if self._selected_source_path is not None else []
+        )
+        if not paths:
             self._show_validation_error("Select a TXT file before adding to queue.")
             return
         panel = self.current_engine_panel()
@@ -606,13 +635,31 @@ class MainWindow(QMainWindow):
         if not isinstance(export_format, ExportFormat):
             export_format = ExportFormat.MP3
 
-        self.presenter.enqueue(
-            source_path=self._selected_source_path,
-            output_name=self.output_name_edit.text().strip() or self._selected_source_path.stem,
+        if len(paths) == 1:
+            source_path = paths[0]
+            try:
+                self.presenter.enqueue(
+                    source_path=source_path,
+                    output_name=self.output_name_edit.text().strip() or source_path.stem,
+                    output_dir=self._output_dir,
+                    export_format=export_format,
+                    engine_snapshot=snapshot,
+                )
+            except (ValidationError, ReadAloudError, OSError) as exc:
+                self._show_validation_error(str(exc))
+            return
+
+        added, failed = self.presenter.enqueue_batch(
+            paths,
             output_dir=self._output_dir,
             export_format=export_format,
             engine_snapshot=snapshot,
         )
+        if failed:
+            skipped_names = ", ".join(p.name for p, _ in failed)
+            self._show_validation_error(
+                f"Added {len(added)} file(s); skipped {len(failed)} invalid file(s): {skipped_names}"
+            )
 
     def _on_toggle_pause_all(self) -> None:
         self._global_paused = not self._global_paused

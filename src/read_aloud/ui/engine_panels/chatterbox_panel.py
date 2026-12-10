@@ -99,8 +99,22 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         self.cfg_weight_spin.setRange(0.00, 1.00)
         self.cfg_weight_spin.setSingleStep(0.05)
         self.cfg_weight_spin.setDecimals(2)
-        self.cfg_weight_spin.setValue(0.50)
+        self.cfg_weight_spin.setValue(0.40)
         self._add_form_row(form, "CFG weight:", self.cfg_weight_spin)
+
+        self.temperature_spin = QDoubleSpinBox()
+        self.temperature_spin.setRange(0.05, 2.00)
+        self.temperature_spin.setSingleStep(0.05)
+        self.temperature_spin.setDecimals(2)
+        self.temperature_spin.setValue(0.70)
+        self._add_form_row(form, "Temperature:", self.temperature_spin)
+
+        self.repetition_penalty_spin = QDoubleSpinBox()
+        self.repetition_penalty_spin.setRange(1.00, 5.00)
+        self.repetition_penalty_spin.setSingleStep(0.10)
+        self.repetition_penalty_spin.setDecimals(2)
+        self.repetition_penalty_spin.setValue(2.00)
+        self._add_form_row(form, "Repetition penalty:", self.repetition_penalty_spin)
 
         # Reference audio picker row
         ref_container = QWidget()
@@ -134,6 +148,8 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
         self.device_combo.currentTextChanged.connect(lambda _: self.config_changed.emit())
         self.exaggeration_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.cfg_weight_spin.valueChanged.connect(lambda _: self.config_changed.emit())
+        self.temperature_spin.valueChanged.connect(lambda _: self.config_changed.emit())
+        self.repetition_penalty_spin.valueChanged.connect(lambda _: self.config_changed.emit())
         self.weights_widget.validity_changed.connect(lambda _: self.config_changed.emit())
 
     def current_language(self) -> str:
@@ -182,6 +198,8 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
             "device": self.device_combo.currentText(),
             "exaggeration": round(self.exaggeration_spin.value(), 3),
             "cfg_weight": round(self.cfg_weight_spin.value(), 3),
+            "temperature": round(self.temperature_spin.value(), 3),
+            "repetition_penalty": round(self.repetition_penalty_spin.value(), 3),
             "reference_audio": ref_audio,
             "audio_prompt_path": ref_audio,
             "weights_dir": weights_dir,
@@ -202,6 +220,10 @@ class ChatterboxSettingsPanel(EngineSettingsPanel):
             self.exaggeration_spin.setValue(float(config["exaggeration"]))
         if "cfg_weight" in config:
             self.cfg_weight_spin.setValue(float(config["cfg_weight"]))
+        if "temperature" in config:
+            self.temperature_spin.setValue(float(config["temperature"]))
+        if "repetition_penalty" in config:
+            self.repetition_penalty_spin.setValue(float(config["repetition_penalty"]))
         if "audio_prompt_path" in config or "reference_audio" in config:
             ref = config.get("audio_prompt_path") or config.get("reference_audio") or None
             self.set_reference_audio(ref)

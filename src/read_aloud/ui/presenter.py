@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import logging
 from pathlib import Path
 import threading
 from typing import Any
@@ -11,6 +12,7 @@ from PySide6.QtCore import QObject, Signal
 
 from read_aloud.application.eta import EtaEstimator, format_eta, resolve_job_device_bucket
 from read_aloud.domain.configs import ExportConfig, ExportFormat
+from read_aloud.domain.errors import ReadAloudError, ValidationError
 from read_aloud.domain.models import (
     EngineSnapshot,
     Job,
@@ -20,6 +22,7 @@ from read_aloud.domain.models import (
 )
 from read_aloud.infrastructure.xdg import XdgPaths
 
+_logger = logging.getLogger("read_aloud")
 _TERMINAL_STATUSES = frozenset({JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.FAILED})
 
 
@@ -331,7 +334,7 @@ class AppPresenter(QObject):
         if self._queue_service is not None and hasattr(self._queue_service, "list_jobs"):
             self.emit_jobs_updated(self._queue_service.list_jobs())
 
-    def enqueue(
+    def _enqueue_single(
         self,
         *,
         source_path: Path,
@@ -339,7 +342,7 @@ class AppPresenter(QObject):
         output_dir: Path,
         export_format: ExportFormat,
         engine_snapshot: EngineSnapshot,
-    ) -> Job | None:
+    ) -> Job:
         export_cfg = ExportConfig(
             format=export_format,
             output_dir=output_dir,
@@ -358,10 +361,7 @@ class AppPresenter(QObject):
             }
             if chunks is not None:
                 kwargs["chunks"] = chunks
-            job = fn(**kwargs)
-            self._wake_orchestrator()
-            self.refresh_jobs()
-            return job
+            return fn(**kwargs)
 
         # Standalone fallback for UI-only mode / tests
         job = Job(
@@ -376,15 +376,97 @@ class AppPresenter(QObject):
             queue_order=len(self._jobs),
         )
         self._jobs.append(job)
-        self._wake_orchestrator()
-        self.emit_jobs_updated(self._jobs)
         return job
+
+    def enqueue(
+        self,
+        *,
+        source_path: Path,
+        output_name: str,
+        output_dir: Path,
+        export_format: ExportFormat,
+        engine_snapshot: EngineSnapshot,
+    ) -> Job | None:
+        used_use_case = self._enqueue_use_case is not None
+        job = self._enqueue_single(
+            source_path=source_path,
+            output_name=output_name,
+            output_dir=output_dir,
+            export_format=export_format,
+            engine_snapshot=engine_snapshot,
+        )
+        _logger.info(
+            "Enqueued job",
+            extra={
+                "job_id": job.id,
+                "source_name": source_path.name,
+                "engine_id": engine_snapshot.engine_id,
+            },
+        )
+        self._wake_orchestrator()
+        if used_use_case:
+            self.refresh_jobs()
+        else:
+            self.emit_jobs_updated(self._jobs)
+        return job
+
+    def enqueue_batch(
+        self,
+        paths: Sequence[Path],
+        *,
+        output_dir: Path,
+        export_format: ExportFormat,
+        engine_snapshot: EngineSnapshot,
+    ) -> tuple[list[Job], list[tuple[Path, str]]]:
+        """Enqueue multiple source files, skipping invalid ones without aborting the batch."""
+        added: list[Job] = []
+        failed: list[tuple[Path, str]] = []
+        used_use_case = self._enqueue_use_case is not None
+
+        for path in paths:
+            try:
+                job = self._enqueue_single(
+                    source_path=path,
+                    output_name=path.stem,
+                    output_dir=output_dir,
+                    export_format=export_format,
+                    engine_snapshot=engine_snapshot,
+                )
+                added.append(job)
+            except (ValidationError, ReadAloudError, OSError) as exc:
+                failed.append((path, str(exc)))
+                _logger.warning(
+                    "Skipped invalid file during batch enqueue",
+                    extra={"source_name": path.name, "error": str(exc)},
+                )
+
+        if added:
+            _logger.info(
+                "Batch enqueued jobs",
+                extra={
+                    "added_count": len(added),
+                    "failed_count": len(failed),
+                    "engine_id": engine_snapshot.engine_id,
+                },
+            )
+            self._wake_orchestrator()
+            if used_use_case:
+                self.refresh_jobs()
+            else:
+                self.emit_jobs_updated(self._jobs)
+
+        return added, failed
 
     def pause_resume_job(self, job_id: str) -> None:
         job = self._find_job(job_id)
         was_paused = job is not None and job.status == JobStatus.PAUSED
         if not was_paused and job_id in self._pending_pause_jobs:
             return
+        _logger.info(
+            "UI requested job %s",
+            "resume" if was_paused else "pause",
+            extra={"job_id": job_id},
+        )
         if self._orchestrator is not None:
             if was_paused and hasattr(self._orchestrator, "resume_job"):
                 self._pending_pause_jobs.discard(job_id)
@@ -420,6 +502,7 @@ class AppPresenter(QObject):
             self.emit_job_updated(job)
 
     def cancel_job(self, job_id: str) -> None:
+        _logger.info("UI requested job cancel", extra={"job_id": job_id})
         job = self._find_job(job_id)
         self._eta_estimator.clear_job(job_id)
         if job is not None and job.status in _TERMINAL_STATUSES:
@@ -454,6 +537,7 @@ class AppPresenter(QObject):
         self.emit_jobs_updated(self._jobs)
 
     def retry_job(self, job_id: str) -> None:
+        _logger.info("UI requested job retry", extra={"job_id": job_id})
         if self._control_use_case is not None:
             if hasattr(self._control_use_case, "retry_job"):
                 self._control_use_case.retry_job(job_id)

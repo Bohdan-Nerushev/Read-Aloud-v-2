@@ -111,6 +111,14 @@ class ChatterboxPlugin:
         if not _is_real_number(repetition_penalty) or float(repetition_penalty) < 1.0:
             errors.append("Chatterbox 'repetition_penalty' must be >= 1.0.")
 
+        audio_prompt = config.get("audio_prompt_path") or config.get("reference_audio")
+        if isinstance(audio_prompt, (str, Path)):
+            prompt_str = str(audio_prompt).strip()
+            if prompt_str and not Path(prompt_str).expanduser().is_file():
+                errors.append(f"Chatterbox reference audio file not found: '{prompt_str}'.")
+        elif audio_prompt is not None:
+            errors.append("Chatterbox 'audio_prompt_path' must be a file path string.")
+
         return errors
 
     def create_pipeline(self, config: dict[str, Any], workspace: Path) -> ChatterboxPipeline:
