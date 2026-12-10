@@ -59,7 +59,7 @@ def test_set_source_files_multi_and_single_toggle(qtbot, tmp_path: Path) -> None
 
     window.set_source_files([f1])
     assert window.output_name_edit.isEnabled()
-    assert window.output_name_edit.placeholderText() == "Derived from TXT filename"
+    assert window.output_name_edit.placeholderText() == "Derived from source filename"
     assert window.output_name_edit.text() == "alpha"
 
     window.set_source_files([])
@@ -193,3 +193,112 @@ def test_chatterbox_panel_defaults_and_sampling_controls(qtbot) -> None:
     assert panel.cfg_weight_spin.value() == pytest.approx(0.30)
     assert panel.temperature_spin.value() == pytest.approx(1.10)
     assert panel.repetition_penalty_spin.value() == pytest.approx(2.40)
+
+
+def test_select_dialog_filter_includes_all_supported_book_formats(
+    qtbot, monkeypatch, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QFileDialog
+
+    window = MainWindow(default_output_dir=tmp_path)
+    qtbot.addWidget(window)
+
+    captured: dict[str, str] = {}
+
+    def _fake_open_files(_parent, caption: str, _directory: str, file_filter: str):
+        captured["caption"] = caption
+        captured["filter"] = file_filter
+        return ([], "")
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", _fake_open_files)
+    qtbot.mouseClick(window.select_file_btn, Qt.MouseButton.LeftButton)
+
+    assert "caption" in captured
+    for ext in ("*.txt", "*.fb2", "*.epub", "*.md"):
+        assert ext in captured["filter"]
+
+
+def test_multi_format_batch_enqueue_txt_fb2_epub_md(qtbot, tmp_path: Path) -> None:
+    import zipfile
+    from read_aloud.application.use_cases.import_txt import ImportTxtUseCase
+    from read_aloud.infrastructure.validation.book_reader import validate_and_read_book
+
+    txt_file = tmp_path / "one.txt"
+    txt_file.write_text("Plain text sentence for batch enqueue.", encoding="utf-8")
+
+    md_file = tmp_path / "two.md"
+    md_file.write_text("# Heading\n\nMarkdown **prose** here.", encoding="utf-8")
+
+    fb2_file = tmp_path / "three.fb2"
+    fb2_file.write_text(
+        '<?xml version="1.0" encoding="utf-8"?>'
+        "<FictionBook><body><p>FB2 story paragraph.</p></body></FictionBook>",
+        encoding="utf-8",
+    )
+
+    epub_file = tmp_path / "four.epub"
+    with zipfile.ZipFile(epub_file, "w") as zf:
+        zf.writestr("mimetype", "application/epub+zip")
+        zf.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?><container version="1.0" '
+            'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+            '<rootfile full-path="content.opf" media-type="application/oebps-package+xml"/>'
+            "</rootfiles></container>",
+        )
+        zf.writestr(
+            "content.opf",
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+            '<manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest>'
+            '<spine><itemref idref="c1"/></spine></package>',
+        )
+        zf.writestr("c1.xhtml", "<html><body><p>EPUB chapter text.</p></body></html>")
+
+    bad_file = tmp_path / "five.pdf"
+    bad_file.write_text("Not supported", encoding="utf-8")
+
+    class _RecordingEnqueue:
+        def __init__(self) -> None:
+            self.jobs: list[Job] = []
+
+        def execute(
+            self,
+            *,
+            source_path: Path,
+            engine_snapshot: EngineSnapshot,
+            export_config: Any,
+            text: str | None = None,
+            chunks: Any = None,
+        ) -> Job:
+            job = Job(
+                id=f"job-{len(self.jobs) + 1}",
+                source_path=source_path,
+                source_name=source_path.name,
+                output_name=export_config.output_name,
+                output_dir=export_config.output_dir,
+                export_format=export_config.format,
+                engine_snapshot=engine_snapshot,
+                status=JobStatus.QUEUED,
+                total_chunks=len(chunks or []),
+                queue_order=len(self.jobs),
+            )
+            self.jobs.append(job)
+            return job
+
+    enqueue_uc = _RecordingEnqueue()
+    presenter = AppPresenter(
+        import_use_case=ImportTxtUseCase(validate_and_read_book),
+        enqueue_use_case=enqueue_uc,
+        default_output_dir=tmp_path,
+    )
+    window = MainWindow(presenter=presenter, default_output_dir=tmp_path)
+    qtbot.addWidget(window)
+    window.show()
+    window.select_engine("edge")
+
+    window.set_source_files([txt_file, md_file, fb2_file, epub_file, bad_file])
+    qtbot.mouseClick(window.add_to_queue_btn, Qt.MouseButton.LeftButton)
+
+    assert [j.output_name for j in enqueue_uc.jobs] == ["one", "two", "three", "four"]
+    assert window.validation_label.isVisible()
+    assert "five.pdf" in window.validation_label.text()

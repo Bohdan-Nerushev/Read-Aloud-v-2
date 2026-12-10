@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1796936792.9043334,
-    "seen": 1796936894.1720383,
-    "ast_hash": "0a9710bae85728c846ac5e3d2cf67748",
+    "mtime": 1796937503.4754918,
+    "seen": 1796937512.2070093,
+    "ast_hash": "8a6f19ec384ecbc25d7421c328cc8fcc",
     "semantic_hash": ""
   },
   "README.md": {
@@ -138,9 +138,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/validation/txt_validator.py": {
-    "mtime": 1796680503.9824598,
-    "seen": 1796680550.1785326,
-    "ast_hash": "1de662d2cd231270bb0f7ad2ab6ea606",
+    "mtime": 1796937422.568518,
+    "seen": 1796937512.2070565,
+    "ast_hash": "92a630ae9ec162ec91779cf4a78395ba",
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/xdg.py": {
@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/main_window.py": {
-    "mtime": 1796936861.5141177,
-    "seen": 1796936894.1721284,
-    "ast_hash": "fcb0c3cd9869ebfc7e5de5b1c4e45889",
+    "mtime": 1796937450.7824426,
+    "seen": 1796937512.2070732,
+    "ast_hash": "f6df459c03504991a5751ec04b250f85",
     "semantic_hash": ""
   },
   "src/read_aloud/ui/presenter.py": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/ui/widgets/queue_list.py": {
-    "mtime": 1796680503.9848382,
-    "seen": 1796680550.1785636,
-    "ast_hash": "1e7f232a6878124597ddc3eb2350c28f",
+    "mtime": 1796937450.8014424,
+    "seen": 1796937512.2070796,
+    "ast_hash": "e647c3aa7c84b88e1c5e802df50f08aa",
     "semantic_hash": ""
   },
   "tests/contract/test_tts_adapter_contract.py": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/main.py": {
-    "mtime": 1796680503.9824598,
-    "seen": 1796680550.1785352,
-    "ast_hash": "83ed782aaa2494e96ebacc3aedf63a8f",
+    "mtime": 1796937450.6804428,
+    "seen": 1796937512.2070584,
+    "ast_hash": "371849ccf5cba97b112a7716d3bb4a0a",
     "semantic_hash": ""
   },
   "tests/e2e/test_e2e_workflows.py": {
@@ -774,9 +774,9 @@
     "semantic_hash": ""
   },
   "tests/ui/test_multi_file_and_naming.py": {
-    "mtime": 1796936779.6514373,
-    "seen": 1796936781.361841,
-    "ast_hash": "35ea44f3e36044d173bb3000a1d1661f",
+    "mtime": 1796937450.920442,
+    "seen": 1796937512.2070897,
+    "ast_hash": "56ed0ceb87343e2dd7184780b61861c6",
     "semantic_hash": ""
   },
   "tests/unit/test_chatterbox_stability.py": {
@@ -789,6 +789,18 @@
     "mtime": 1796936779.6514373,
     "seen": 1796936781.3618464,
     "ast_hash": "2cc00a99ab4015a05f3d194add1b45b0",
+    "semantic_hash": ""
+  },
+  "src/read_aloud/infrastructure/validation/book_reader.py": {
+    "mtime": 1796937450.624443,
+    "seen": 1796937512.207055,
+    "ast_hash": "558b1729fd26e574ebb1343ae8aee569",
+    "semantic_hash": ""
+  },
+  "tests/unit/test_book_reader.py": {
+    "mtime": 1796937386.087616,
+    "seen": 1796937512.2070925,
+    "ast_hash": "4430c58c461fd63f1aaee7475c884a11",
     "semantic_hash": ""
   }
 }

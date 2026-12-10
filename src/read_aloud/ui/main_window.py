@@ -215,7 +215,7 @@ class MainWindow(QMainWindow):
         file_row.setSpacing(6)
         self.select_file_btn = QPushButton("Select")
         self.select_file_btn.setProperty("variant", "compact")
-        self.active_file_label = ElidedLabel("No TXT file selected")
+        self.active_file_label = ElidedLabel("No book file selected")
         self.active_file_label.setProperty("role", "mono")
         file_row.addWidget(self.active_file_label, 1)
         file_row.addWidget(self.select_file_btn)
@@ -223,7 +223,7 @@ class MainWindow(QMainWindow):
 
         # Output filename
         self.output_name_edit = QLineEdit()
-        self.output_name_edit.setPlaceholderText("Derived from TXT filename")
+        self.output_name_edit.setPlaceholderText("Derived from source filename")
         _add_form_row(source_form, "Output name:", self.output_name_edit)
 
         # Output directory (defaults to current Linux user's Desktop / Schreibtisch)
@@ -450,7 +450,7 @@ class MainWindow(QMainWindow):
         self.active_file_label.setText(str(path))
         self.active_file_label.setToolTip(str(path))
         self.output_name_edit.setEnabled(True)
-        self.output_name_edit.setPlaceholderText("Derived from TXT filename")
+        self.output_name_edit.setPlaceholderText("Derived from source filename")
         current = self.output_name_edit.text().strip()
         if not current or current == self._auto_output_name:
             self.output_name_edit.setText(path.stem)
@@ -585,9 +585,16 @@ class MainWindow(QMainWindow):
     def _on_select_txt(self) -> None:
         chosen, _ = QFileDialog.getOpenFileNames(
             self,
-            "Select Book TXT Files",
+            "Select Book Files",
             "",
-            "Text Files (*.txt);;All Files (*)",
+            (
+                "Book Files (*.txt *.fb2 *.epub *.md);;"
+                "TXT Files (*.txt);;"
+                "FB2 Books (*.fb2);;"
+                "EPUB Books (*.epub);;"
+                "Markdown Files (*.md);;"
+                "All Files (*)"
+            ),
         )
         if chosen:
             self.set_source_files([Path(p) for p in chosen])
@@ -614,7 +621,7 @@ class MainWindow(QMainWindow):
             [self._selected_source_path] if self._selected_source_path is not None else []
         )
         if not paths:
-            self._show_validation_error("Select a TXT file before adding to queue.")
+            self._show_validation_error("Select a book file before adding to queue.")
             return
         panel = self.current_engine_panel()
         if panel is None:

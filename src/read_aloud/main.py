@@ -29,7 +29,7 @@ from read_aloud.infrastructure.tts.chatterbox.plugin import ChatterboxPlugin
 from read_aloud.infrastructure.tts.edge.plugin import EdgePlugin
 from read_aloud.infrastructure.tts.piper.plugin import PiperPlugin
 from read_aloud.infrastructure.tts.registry import EngineRegistry
-from read_aloud.infrastructure.validation.txt_validator import validate_and_read_txt
+from read_aloud.infrastructure.validation.book_reader import validate_and_read_book
 from read_aloud.infrastructure.xdg import SingleInstanceLock, XdgPaths
 
 
@@ -104,7 +104,7 @@ def build_container(
     if register_shutdown_hooks:
         orchestrator.register_shutdown_hooks(register_atexit=True, register_signals=True)
 
-    import_uc = ImportTxtUseCase(validate_and_read_txt)
+    import_uc = ImportTxtUseCase(validate_and_read_book)
     enqueue_uc = EnqueueJobUseCase(repo, workspace_manager, event_bus=event_bus)
     control_uc = ControlJobUseCase(queue_service, repo, workspace_manager, event_bus=event_bus)
     reorder_uc = ReorderQueueUseCase(queue_service)

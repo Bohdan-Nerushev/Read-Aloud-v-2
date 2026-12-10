@@ -24,6 +24,12 @@ class ValidatedText:
 
 def validate_and_read_txt(path: Path) -> ValidatedText:
     """Validate that path is a readable non-empty UTF-8 or CP1251 plain-text file."""
+    raw = read_file_bytes(path)
+    return decode_plain_text_bytes(raw, path)
+
+
+def read_file_bytes(path: Path) -> bytes:
+    """Validate that path is a readable non-empty file and return its raw bytes."""
     if not path.exists():
         raise ValidationError(f"File not found: {path.name}")
     if not path.is_file():
@@ -38,7 +44,11 @@ def validate_and_read_txt(path: Path) -> ValidatedText:
         raise ValidationError(
             f"File '{path.name}' is empty and contains no speakable text."
         )
+    return raw
 
+
+def decode_plain_text_bytes(raw: bytes, path: Path) -> ValidatedText:
+    """Validate text bytes (rejecting binary NUL/control bytes) and decode UTF-8 or CP1251."""
     _reject_binary_bytes(raw, path.name)
     text, encoding = _decode_utf8_or_cp1251(raw, path.name)
 

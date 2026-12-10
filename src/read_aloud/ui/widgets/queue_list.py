@@ -58,7 +58,7 @@ class QueueListWidget(QWidget):
 
         # Empty queue prompt
         self.empty_label = QLabel(
-            "Queue is empty. Select a TXT file and click Add to Queue to start synthesis."
+            "Queue is empty. Select a book file and click Add to Queue to start synthesis."
         )
         self.empty_label.setProperty("role", "secondary")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
