@@ -92,28 +92,34 @@ class FfmpegAudioProcessor:
                 "FFmpeg post_process_chunk started",
                 extra={"output_file": output_path.name, "paragraph_end": paragraph_end},
             )
-            self._run_ffmpeg(
-                [
-                    "-y",
-                    "-v",
-                    "error",
-                    "-i",
-                    str(input_path),
-                    "-vn",
-                    "-ar",
-                    str(self._target_sample_rate),
-                    "-ac",
-                    str(self._target_channels),
-                    "-c:a",
-                    "pcm_s16le",
-                    "-f",
-                    "wav",
-                    str(norm_tmp),
-                ]
-            )
-            self.validate_chunk_audio(norm_tmp)
+            if _matches_target_pcm_wav(
+                input_path, self._target_sample_rate, self._target_channels
+            ):
+                source_for_silence = input_path
+            else:
+                self._run_ffmpeg(
+                    [
+                        "-y",
+                        "-v",
+                        "error",
+                        "-i",
+                        str(input_path),
+                        "-vn",
+                        "-ar",
+                        str(self._target_sample_rate),
+                        "-ac",
+                        str(self._target_channels),
+                        "-c:a",
+                        "pcm_s16le",
+                        "-f",
+                        "wav",
+                        str(norm_tmp),
+                    ]
+                )
+                source_for_silence = norm_tmp
+            self.validate_chunk_audio(source_for_silence)
             total_duration = _append_silence_wav_atomic(
-                source_wav=norm_tmp,
+                source_wav=source_for_silence,
                 tmp_output_wav=out_tmp,
                 final_output_wav=output_path,
                 pause_sec=pause_sec,
@@ -292,6 +298,20 @@ class FfmpegAudioProcessor:
             raise FatalError(
                 f"ffmpeg failed (exit {proc.returncode}): {proc.stderr.strip() or 'unknown error'}"
             )
+
+
+def _matches_target_pcm_wav(wav_path: Path, sample_rate: int, channels: int) -> bool:
+    """Return True if wav_path is a non-empty 16-bit PCM WAV matching target rate and channels."""
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            return (
+                wf.getnchannels() == channels
+                and wf.getframerate() == sample_rate
+                and wf.getsampwidth() == 2
+                and wf.getnframes() > 0
+            )
+    except (wave.Error, EOFError, OSError):
+        return False
 
 
 def _compute_pcm_rms(raw: bytes, sampwidth: int) -> float:

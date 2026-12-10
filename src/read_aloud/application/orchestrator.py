@@ -9,11 +9,13 @@ import signal
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
 from read_aloud.domain.configs import ExportConfig
-from read_aloud.domain.errors import FatalError, OomError, ReadAloudError, ValidationError
+from read_aloud.domain.errors import FatalError, OomError, ValidationError
 from read_aloud.domain.models import ChunkStatus, EngineSnapshot, Job, JobStatus, RuntimeMetrics
 from read_aloud.domain.ports import (
     AudioProcessorPort,
@@ -24,6 +26,16 @@ from read_aloud.domain.ports import (
 )
 
 _logger = logging.getLogger("read_aloud")
+
+
+@dataclass(slots=True)
+class _PendingPost:
+    """In-flight chunk post-processing task waiting to be committed on the main thread."""
+
+    chunk: Chunk
+    raw_path: Path
+    final_path: Path
+    future: Future[float]
 
 
 class EventBusPort(Protocol):
@@ -518,98 +530,107 @@ class JobOrchestrator:
         audio_dir.mkdir(parents=True, exist_ok=True)
         completed_paths: list[Path] = []
         completed_count = 0
+        pending_post: _PendingPost | None = None
 
-        for chunk in chunks:
-            interrupted = self._check_interruption(job)
-            if interrupted is not None:
-                return interrupted
+        def _flush_pending() -> JobStatus | None:
+            nonlocal pending_post, completed_count
+            if pending_post is None:
+                return None
+            current_pending = pending_post
+            pending_post = None
+            completed_count, err_status = self._flush_pending_post(
+                job, plugin, current_pending, completed_paths, completed_count, len(chunks)
+            )
+            return err_status
 
-            final_chunk_path = audio_dir / f"chunk_{chunk.index:05d}.wav"
-            if (
-                chunk.status == ChunkStatus.DONE
-                and chunk.audio_path is not None
-                and chunk.audio_path.is_file()
-                and chunk.audio_path.stat().st_size > 0
-            ):
-                completed_paths.append(chunk.audio_path)
-                completed_count += 1
-                continue
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="chunk-post") as post_pool:
+            for chunk in chunks:
+                if self._has_interruption(job):
+                    if (err_status := _flush_pending()) is not None:
+                        return err_status
+                    interrupted = self._check_interruption(job)
+                    if interrupted is not None:
+                        return interrupted
 
-            self._repo.update_chunk_status(job_id, chunk.index, ChunkStatus.RUNNING)
-            raw_path = audio_dir / f"chunk_{chunk.index:05d}.raw.wav"
-            try:
-                pipeline = self._active_pipeline
-                if pipeline is None:
-                    raise FatalError("Active TTS pipeline disappeared unexpectedly.")
-                synthesized = pipeline.synthesize_chunk(chunk, raw_path)
-                duration = self._audio_processor.post_process_chunk(
+                final_chunk_path = audio_dir / f"chunk_{chunk.index:05d}.wav"
+                if (
+                    chunk.status == ChunkStatus.DONE
+                    and chunk.audio_path is not None
+                    and chunk.audio_path.is_file()
+                    and chunk.audio_path.stat().st_size > 0
+                ):
+                    if (err_status := _flush_pending()) is not None:
+                        return err_status
+                    completed_paths.append(chunk.audio_path)
+                    completed_count += 1
+                    continue
+
+                self._repo.update_chunk_status(job_id, chunk.index, ChunkStatus.RUNNING)
+                raw_path = audio_dir / f"chunk_{chunk.index:05d}.raw.wav"
+                try:
+                    pipeline = self._active_pipeline
+                    if pipeline is None:
+                        raise FatalError("Active TTS pipeline disappeared unexpectedly.")
+                    synthesized = pipeline.synthesize_chunk(chunk, raw_path)
+                except Exception as exc:
+                    if raw_path != final_chunk_path:
+                        raw_path.unlink(missing_ok=True)
+                    if pending_post is not None:
+                        current_pending = pending_post
+                        pending_post = None
+                        try:
+                            completed_count = self._commit_pending_post(
+                                job_id,
+                                current_pending,
+                                completed_paths,
+                                completed_count,
+                                len(chunks),
+                            )
+                        except Exception as post_exc:
+                            post_status = (
+                                ChunkStatus.PENDING
+                                if isinstance(post_exc, OomError)
+                                else ChunkStatus.FAILED
+                            )
+                            self._repo.update_chunk_status(
+                                job_id,
+                                current_pending.chunk.index,
+                                post_status,
+                                error=str(post_exc),
+                            )
+                            _logger.warning(
+                                "Pending chunk post-processing failed during synthesis error",
+                                extra={
+                                    "job_id": job_id,
+                                    "chunk_index": current_pending.chunk.index,
+                                    "error": str(post_exc),
+                                },
+                            )
+                    if isinstance(exc, OomError):
+                        return self._handle_oom_pause(job, chunk, exc)
+                    return self._handle_chunk_failure(job_id, chunk, plugin, exc)
+
+                if (err_status := _flush_pending()) is not None:
+                    if raw_path != final_chunk_path:
+                        raw_path.unlink(missing_ok=True)
+                    self._repo.update_chunk_status(job_id, chunk.index, ChunkStatus.PENDING)
+                    return err_status
+
+                future = post_pool.submit(
+                    self._audio_processor.post_process_chunk,
                     synthesized,
                     final_chunk_path,
                     paragraph_end=chunk.paragraph_end,
                 )
-            except OomError as exc:
-                self._repo.update_chunk_status(
-                    job_id, chunk.index, ChunkStatus.PENDING, error=str(exc)
+                pending_post = _PendingPost(
+                    chunk=chunk,
+                    raw_path=raw_path,
+                    final_path=final_chunk_path,
+                    future=future,
                 )
-                self.unload_active_engine()
-                self._repo.update_job_status(job_id, JobStatus.PAUSED, error_message=str(exc))
-                self._publish(
-                    "oom_detected",
-                    {
-                        "job_id": job_id,
-                        "engine_id": job.engine_snapshot.engine_id,
-                        "error": str(exc),
-                    },
-                )
-                self._publish(
-                    "job_status_changed", {"job_id": job_id, "status": JobStatus.PAUSED}
-                )
-                _logger.warning(
-                    "Job paused due to OOM",
-                    extra={
-                        "job_id": job_id,
-                        "engine_id": job.engine_snapshot.engine_id,
-                        "error": str(exc),
-                    },
-                )
-                return JobStatus.PAUSED
-            except (ReadAloudError, Exception) as exc:
-                self._repo.update_chunk_status(
-                    job_id, chunk.index, ChunkStatus.FAILED, error=str(exc)
-                )
-                self._repo.update_job_status(job_id, JobStatus.FAILED, error_message=str(exc))
-                if plugin.is_local:
-                    self.unload_active_engine()
-                self._publish("job_failed", {"job_id": job_id, "error": str(exc)})
-                self._publish(
-                    "job_status_changed", {"job_id": job_id, "status": JobStatus.FAILED}
-                )
-                _logger.error("Job failed", extra={"job_id": job_id, "error": str(exc)})
-                return JobStatus.FAILED
-            finally:
-                if raw_path != final_chunk_path:
-                    raw_path.unlink(missing_ok=True)
 
-            self._repo.update_chunk_status(
-                job_id,
-                chunk.index,
-                ChunkStatus.DONE,
-                audio_path=final_chunk_path,
-                duration_sec=duration,
-            )
-            completed_paths.append(final_chunk_path)
-            completed_count += 1
-            self._repo.update_job_progress(job_id, completed_count)
-            self._publish(
-                "job_progress",
-                {
-                    "job_id": job_id,
-                    "completed_chunks": completed_count,
-                    "total_chunks": len(chunks),
-                },
-            )
-            if self._active_pipeline is not None:
-                self._publish("metrics_updated", self.get_metrics())
+            if (err_status := _flush_pending()) is not None:
+                return err_status
 
         interrupted = self._check_interruption(job)
         if interrupted is not None:
@@ -652,6 +673,122 @@ class JobOrchestrator:
         if not self._next_queued_uses_same_binding(binding_key):
             self.unload_active_engine()
         return JobStatus.COMPLETED
+
+    def _flush_pending_post(
+        self,
+        job: Job,
+        plugin: TtsEnginePlugin,
+        pending: _PendingPost,
+        completed_paths: list[Path],
+        completed_count: int,
+        total_chunks: int,
+    ) -> tuple[int, JobStatus | None]:
+        try:
+            completed_count = self._commit_pending_post(
+                job.id,
+                pending,
+                completed_paths,
+                completed_count,
+                total_chunks,
+            )
+            return completed_count, None
+        except OomError as exc:
+            return completed_count, self._handle_oom_pause(job, pending.chunk, exc)
+        except Exception as exc:
+            return completed_count, self._handle_chunk_failure(job.id, pending.chunk, plugin, exc)
+
+    def _commit_pending_post(
+        self,
+        job_id: str,
+        pending: _PendingPost,
+        completed_paths: list[Path],
+        completed_count: int,
+        total_chunks: int,
+    ) -> int:
+        try:
+            duration = pending.future.result()
+        finally:
+            if pending.raw_path != pending.final_path:
+                pending.raw_path.unlink(missing_ok=True)
+        # All repository updates stay on the main orchestrator thread for SQLite safety.
+        self._repo.update_chunk_status(
+            job_id,
+            pending.chunk.index,
+            ChunkStatus.DONE,
+            audio_path=pending.final_path,
+            duration_sec=duration,
+        )
+        completed_paths.append(pending.final_path)
+        completed_count += 1
+        self._repo.update_job_progress(job_id, completed_count)
+        self._publish(
+            "job_progress",
+            {
+                "job_id": job_id,
+                "completed_chunks": completed_count,
+                "total_chunks": total_chunks,
+            },
+        )
+        if self._active_pipeline is not None:
+            self._publish("metrics_updated", self.get_metrics())
+        return completed_count
+
+    def _handle_oom_pause(self, job: Job, chunk: Chunk, exc: OomError) -> JobStatus:
+        job_id = job.id
+        self._repo.update_chunk_status(
+            job_id, chunk.index, ChunkStatus.PENDING, error=str(exc)
+        )
+        self.unload_active_engine()
+        self._repo.update_job_status(job_id, JobStatus.PAUSED, error_message=str(exc))
+        self._publish(
+            "oom_detected",
+            {
+                "job_id": job_id,
+                "engine_id": job.engine_snapshot.engine_id,
+                "error": str(exc),
+            },
+        )
+        self._publish(
+            "job_status_changed", {"job_id": job_id, "status": JobStatus.PAUSED}
+        )
+        _logger.warning(
+            "Job paused due to OOM",
+            extra={
+                "job_id": job_id,
+                "engine_id": job.engine_snapshot.engine_id,
+                "error": str(exc),
+            },
+        )
+        return JobStatus.PAUSED
+
+    def _handle_chunk_failure(
+        self,
+        job_id: str,
+        chunk: Chunk,
+        plugin: TtsEnginePlugin,
+        exc: Exception,
+    ) -> JobStatus:
+        self._repo.update_chunk_status(
+            job_id, chunk.index, ChunkStatus.FAILED, error=str(exc)
+        )
+        self._repo.update_job_status(job_id, JobStatus.FAILED, error_message=str(exc))
+        if plugin.is_local:
+            self.unload_active_engine()
+        self._publish("job_failed", {"job_id": job_id, "error": str(exc)})
+        self._publish(
+            "job_status_changed", {"job_id": job_id, "status": JobStatus.FAILED}
+        )
+        _logger.error("Job failed", extra={"job_id": job_id, "error": str(exc)})
+        return JobStatus.FAILED
+
+    def _has_interruption(self, job: Job) -> bool:
+        with self._lock:
+            return (
+                job.id in self._cancel_requested
+                or job.id in self._pause_requested
+                or self._global_paused
+                or self._shutdown_requested
+            )
 
     def _check_interruption(self, job: Job) -> JobStatus | None:
         with self._lock:
@@ -751,6 +888,12 @@ def _engine_binding_key(plugin: TtsEnginePlugin, snapshot: EngineSnapshot) -> st
             "workers",
             "language_id",
             "language",
+            "exaggeration",
+            "cfg_weight",
+            "temperature",
+            "repetition_penalty",
+            "audio_prompt_path",
+            "reference_audio",
         )
         if k in snapshot.config
     }

@@ -62,7 +62,17 @@ def _save_wav_atomic(wav_tensor: Any, sample_rate: int, output_path: Path) -> No
             tensor = wav_tensor.detach().cpu()
             if tensor.ndim == 1:
                 tensor = tensor.unsqueeze(0)
-            torchaudio.save(str(tmp_path), tensor, sample_rate, format="wav")
+            try:
+                torchaudio.save(
+                    str(tmp_path),
+                    tensor,
+                    sample_rate,
+                    format="wav",
+                    encoding="PCM_S",
+                    bits_per_sample=16,
+                )
+            except TypeError:
+                torchaudio.save(str(tmp_path), tensor, sample_rate, format="wav")
         except Exception as exc:
             _log_stderr(f"torchaudio.save failed ({exc}); falling back to stdlib wave.")
             # Fallback to stdlib wave if torchaudio backend is unavailable.
@@ -105,10 +115,26 @@ def _heartbeat_loop(interval_sec: float = _HEARTBEAT_INTERVAL_SEC) -> Iterator[N
         thread.join(timeout=1.0)
 
 
+def _configure_cpu_threads(torch_mod: Any) -> None:
+    """Limit PyTorch CPU thread contention when running without CUDA."""
+    for fn_name, count in (
+        ("set_num_threads", max(1, (os.cpu_count() or 2) // 2)),
+        ("set_num_interop_threads", 1),
+    ):
+        fn = getattr(torch_mod, fn_name, None)
+        if callable(fn):
+            try:
+                fn(count)
+            except RuntimeError:
+                pass
+
+
 def main() -> int:
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     model: Any = None
     torch_mod: Any = None
+    active_device: str = "cuda"
+    prepared_prompt: str | None = None
     gen_params: dict[str, Any] = {}
 
     for raw_line in sys.stdin:
@@ -137,6 +163,8 @@ def main() -> int:
                 )
 
                 device = str(req.get("device", "cuda"))
+                if not device.startswith("cuda"):
+                    _configure_cpu_threads(torch_mod)
                 model_dir = req.get("model_dir")
                 _log_stderr(
                     f"INIT started (device={device}, lang={req.get('language_id', 'en')}, "
@@ -148,6 +176,8 @@ def main() -> int:
                     else:
                         model = ChatterboxMultilingualTTS.from_pretrained(device=device)
 
+                active_device = device
+                prepared_prompt = None
                 gen_params = {
                     "language_id": str(req.get("language_id", "en")),
                     "exaggeration": float(req.get("exaggeration", 0.5)),
@@ -186,18 +216,26 @@ def main() -> int:
                     "temperature": gen_params["temperature"],
                     "repetition_penalty": gen_params["repetition_penalty"],
                 }
-                if audio_prompt:
-                    kwargs["audio_prompt_path"] = audio_prompt
 
                 with _heartbeat_loop():
                     with torch_mod.inference_mode():
+                        if audio_prompt and prepared_prompt != audio_prompt:
+                            prepare_fn = getattr(model, "prepare_conditionals", None)
+                            if callable(prepare_fn):
+                                prepare_fn(
+                                    str(Path(str(audio_prompt)).expanduser()),
+                                    exaggeration=gen_params["exaggeration"],
+                                )
+                                prepared_prompt = audio_prompt
+                            else:
+                                kwargs["audio_prompt_path"] = audio_prompt
                         wav = model.generate(str(req["text"]), **kwargs)
 
                     sample_rate = int(getattr(model, "sr", 24000))
                     out_path = Path(str(req["output_path"]))
                     _save_wav_atomic(wav, sample_rate, out_path)
                 cuda_mod = getattr(torch_mod, "cuda", None)
-                if cuda_mod is not None and cuda_mod.is_available():
+                if active_device.startswith("cuda") and cuda_mod is not None and cuda_mod.is_available():
                     cuda_mod.empty_cache()
                 _emit({"status": "ok", "output_path": str(out_path)})
             except Exception as exc:

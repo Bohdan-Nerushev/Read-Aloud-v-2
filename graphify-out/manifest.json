@@ -6,9 +6,9 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1796937503.4754918,
-    "seen": 1796937512.2070093,
-    "ast_hash": "8a6f19ec384ecbc25d7421c328cc8fcc",
+    "mtime": 1796939620.9581757,
+    "seen": 1796939629.4986138,
+    "ast_hash": "371742242d7eee8adaec7f3645eafcf3",
     "semantic_hash": ""
   },
   "README.md": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/application/orchestrator.py": {
-    "mtime": 1796936779.6485794,
-    "seen": 1796936781.3617547,
-    "ast_hash": "be03792662583506282114ebdd1f59b0",
+    "mtime": 1796939508.691418,
+    "seen": 1796939629.4986296,
+    "ast_hash": "029548f20db3924ebe65683ddc7ad7dd",
     "semantic_hash": ""
   },
   "src/read_aloud/application/queue_service.py": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/audio/ffmpeg_processor.py": {
-    "mtime": 1796936779.6488507,
-    "seen": 1796936781.3617725,
-    "ast_hash": "c7369e655e8f3a4245c76cf1a7161e2a",
+    "mtime": 1796939271.9336317,
+    "seen": 1796939629.4986496,
+    "ast_hash": "37a250d54622f0e66e37c45573054157",
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/monitoring/resource_monitor.py": {
@@ -342,9 +342,9 @@
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/tts/chatterbox/worker.py": {
-    "mtime": 1796936789.7183437,
-    "seen": 1796936894.17209,
-    "ast_hash": "717c99e0bc8ce370fd839cfa2c266ece",
+    "mtime": 1796939271.925841,
+    "seen": 1796939629.4986668,
+    "ast_hash": "39dfc3baa7f292e05ba9b2ac6a74b50f",
     "semantic_hash": ""
   },
   "src/read_aloud/infrastructure/tts/edge/pipeline.py": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_ffmpeg_processor.py": {
-    "mtime": 1796680503.9864075,
-    "seen": 1796680550.1785834,
-    "ast_hash": "6110ae36cf60f824dbad362670ac1606",
+    "mtime": 1796939271.9336317,
+    "seen": 1796939629.498747,
+    "ast_hash": "08b1cfc5fd279849f19b5f4a360e7d89",
     "semantic_hash": ""
   },
   "tests/unit/test_lifecycle_scripts.py": {
@@ -522,9 +522,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_orchestrator.py": {
-    "mtime": 1796680503.9867399,
-    "seen": 1796680550.178587,
-    "ast_hash": "cca7a2131a3b525bfaf1c3695bb28dda",
+    "mtime": 1796939508.691418,
+    "seen": 1796939629.4987512,
+    "ast_hash": "3f4e1e7d1b729af43eff80d8018876e4",
     "semantic_hash": ""
   },
   "tests/unit/test_queue_and_recovery.py": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_chatterbox_stability.py": {
-    "mtime": 1796936779.6514373,
-    "seen": 1796936781.3618448,
-    "ast_hash": "4a69975661024c9ec287b00f0cc7f1d0",
+    "mtime": 1796939271.925841,
+    "seen": 1796939629.4987395,
+    "ast_hash": "4ed565547fa9b751b2d7b16fb82a56f2",
     "semantic_hash": ""
   },
   "tests/unit/test_cleanup_and_recovery.py": {

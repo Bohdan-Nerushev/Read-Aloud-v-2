@@ -751,3 +751,405 @@ def test_pause_all_and_resume_all_requeues_paused_jobs_and_completes(tmp_path: P
         assert lifecycle == ["start:piper", "stop:piper", "start:piper", "stop:piper"]
     finally:
         orch.stop_background_runner(timeout_sec=2.0)
+
+
+def test_engine_binding_key_distinguishes_chatterbox_generation_params() -> None:
+    from read_aloud.application.orchestrator import _engine_binding_key
+
+    plugin = _RecordingPlugin("chatterbox", [], is_local=True)
+    base_cfg = {
+        "device": "cpu",
+        "language_id": "en",
+        "exaggeration": 0.5,
+        "cfg_weight": 0.4,
+        "temperature": 0.7,
+        "repetition_penalty": 2.0,
+        "audio_prompt_path": "/tmp/ref_a.wav",
+        "reference_audio": "/tmp/ref_a.wav",
+    }
+    base_key = _engine_binding_key(
+        plugin,
+        EngineSnapshot(engine_id="chatterbox", display_name="Chatterbox", config=dict(base_cfg)),
+    )
+    assert (
+        _engine_binding_key(
+            plugin,
+            EngineSnapshot(engine_id="chatterbox", display_name="Chatterbox", config=dict(base_cfg)),
+        )
+        == base_key
+    )
+
+    for key, alt_val in (
+        ("exaggeration", 0.9),
+        ("cfg_weight", 0.8),
+        ("temperature", 1.1),
+        ("repetition_penalty", 1.5),
+        ("audio_prompt_path", "/tmp/ref_b.wav"),
+        ("reference_audio", "/tmp/ref_b.wav"),
+    ):
+        changed_cfg = dict(base_cfg)
+        changed_cfg[key] = alt_val
+        assert (
+            _engine_binding_key(
+                plugin,
+                EngineSnapshot(engine_id="chatterbox", display_name="Chatterbox", config=changed_cfg),
+            )
+            != base_key
+        )
+
+
+def test_queued_chatterbox_jobs_with_different_audio_prompt_restart_worker(tmp_path: Path) -> None:
+    lifecycle: list[str] = []
+    repo = _FakeRepo()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("chatterbox", lifecycle))
+
+    job1 = _make_job(
+        tmp_path,
+        "cb-1",
+        "chatterbox",
+        0,
+        device="cpu",
+        audio_prompt_path="/tmp/voice1.wav",
+        cfg_weight=0.4,
+    )
+    job2 = _make_job(
+        tmp_path,
+        "cb-2",
+        "chatterbox",
+        1,
+        device="cpu",
+        audio_prompt_path="/tmp/voice2.wav",
+        cfg_weight=0.4,
+    )
+    repo.create_job(job1, [Chunk(0, "One.")])
+    repo.create_job(job2, [Chunk(0, "Two.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+    )
+    assert orch.run_job("cb-1") == JobStatus.COMPLETED
+    assert orch.run_job("cb-2") == JobStatus.COMPLETED
+    assert lifecycle == ["start:chatterbox", "stop:chatterbox", "start:chatterbox", "stop:chatterbox"]
+
+
+def test_execute_job_loop_pipelines_post_process_with_next_synthesis(tmp_path: Path) -> None:
+    import threading
+
+    main_thread_id = threading.get_ident()
+    repo_thread_ids: list[int] = []
+
+    class _ThreadCheckingRepo(_FakeRepo):
+        def update_chunk_status(self, *args: Any, **kwargs: Any) -> None:
+            repo_thread_ids.append(threading.get_ident())
+            super().update_chunk_status(*args, **kwargs)
+
+        def update_job_progress(self, *args: Any, **kwargs: Any) -> None:
+            repo_thread_ids.append(threading.get_ident())
+            super().update_job_progress(*args, **kwargs)
+
+        def update_job_status(self, *args: Any, **kwargs: Any) -> None:
+            repo_thread_ids.append(threading.get_ident())
+            super().update_job_status(*args, **kwargs)
+
+    post0_started = threading.Event()
+    synth1_started = threading.Event()
+    overlap_checks = {"post0_saw_synth1": False, "synth1_saw_post0": False}
+    exported_order: list[str] = []
+
+    class _OverlapAudioProcessor(_FakeAudioProcessor):
+        def post_process_chunk(
+            self,
+            input_path: Path,
+            output_path: Path,
+            *,
+            paragraph_end: bool = False,
+        ) -> float:
+            if "chunk_00000" in input_path.name:
+                post0_started.set()
+                overlap_checks["post0_saw_synth1"] = synth1_started.wait(timeout=0.5)
+            return super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+
+        def export_audiobook(
+            self,
+            chunk_paths: Sequence[Path],
+            export_config: ExportConfig,
+            *,
+            title: str | None = None,
+        ) -> Path:
+            exported_order.extend(p.name for p in chunk_paths)
+            return super().export_audiobook(chunk_paths, export_config, title=title)
+
+    def _on_chunk(chunk: Chunk) -> None:
+        if chunk.index == 1:
+            synth1_started.set()
+            overlap_checks["synth1_saw_post0"] = post0_started.wait(timeout=0.5)
+
+    lifecycle: list[str] = []
+    repo = _ThreadCheckingRepo()
+    bus = _FakeEventBus()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", lifecycle, on_chunk=_on_chunk))
+
+    job = _make_job(tmp_path, "job-pipe", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "C0."), Chunk(1, "C1."), Chunk(2, "C2.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_OverlapAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+    )
+    status = orch.run_job("job-pipe")
+    assert status == JobStatus.COMPLETED
+    assert overlap_checks == {"post0_saw_synth1": True, "synth1_saw_post0": True}
+    assert exported_order == ["chunk_00000.wav", "chunk_00001.wav", "chunk_00002.wav"]
+    assert all(tid == main_thread_id for tid in repo_thread_ids)
+
+    progress_events = [p["completed_chunks"] for t, p in bus.events if t == "job_progress"]
+    assert progress_events == [1, 2, 3]
+    raw_files = list((job.workspace_dir / "audio_chunks").glob("*.raw.wav"))
+    assert raw_files == []
+
+
+def test_pipelining_oom_on_next_chunk_flushes_pending_post_before_pause(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    post0_finished = threading.Event()
+
+    class _SlowPostProcessor(_FakeAudioProcessor):
+        def post_process_chunk(
+            self,
+            input_path: Path,
+            output_path: Path,
+            *,
+            paragraph_end: bool = False,
+        ) -> float:
+            if "chunk_00000" in input_path.name:
+                time.sleep(0.05)
+                res = super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+                post0_finished.set()
+                return res
+            return super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+
+    def _on_chunk(chunk: Chunk) -> None:
+        if chunk.index == 1:
+            raise OomError("CUDA out of memory")
+
+    repo = _FakeRepo()
+    bus = _FakeEventBus()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("chatterbox", [], on_chunk=_on_chunk))
+
+    job = _make_job(tmp_path, "job-oom-pipe", "chatterbox", 0, device="cuda")
+    repo.create_job(job, [Chunk(0, "C0."), Chunk(1, "C1.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_SlowPostProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+    )
+    status = orch.run_job("job-oom-pipe")
+    assert status == JobStatus.PAUSED
+    assert post0_finished.is_set()
+    chunks = repo.get_chunks("job-oom-pipe")
+    assert chunks[0].status == ChunkStatus.DONE
+    assert chunks[1].status == ChunkStatus.PENDING
+    assert repo.get_job("job-oom-pipe").completed_chunks == 1  # type: ignore[union-attr]
+    assert list((job.workspace_dir / "audio_chunks").glob("*.raw.wav")) == []
+    assert any(t == "oom_detected" for t, _ in bus.events)
+
+
+def test_pipelining_post_process_error_fails_correct_chunk_and_cleans_raw_files(
+    tmp_path: Path,
+) -> None:
+    class _FailingPostProcessor(_FakeAudioProcessor):
+        def post_process_chunk(
+            self,
+            input_path: Path,
+            output_path: Path,
+            *,
+            paragraph_end: bool = False,
+        ) -> float:
+            if "chunk_00000" in input_path.name:
+                raise RuntimeError("ffmpeg boom")
+            return super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+
+    repo = _FakeRepo()
+    bus = _FakeEventBus()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", []))
+
+    job = _make_job(tmp_path, "job-post-err", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "C0."), Chunk(1, "C1.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FailingPostProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        event_bus=bus,
+    )
+    status = orch.run_job("job-post-err")
+    assert status == JobStatus.FAILED
+    chunks = repo.get_chunks("job-post-err")
+    assert chunks[0].status == ChunkStatus.FAILED
+    assert "ffmpeg boom" in (chunks[0].error or "")
+    assert chunks[1].status == ChunkStatus.PENDING
+    assert list((job.workspace_dir / "audio_chunks").glob("*.raw.wav")) == []
+
+
+def test_pipelining_concurrent_synth_and_post_failure_logs_and_updates_both_chunks(
+    tmp_path: Path,
+    caplog: Any,
+) -> None:
+    import logging
+    import time
+
+    class _FailingPostProcessor(_FakeAudioProcessor):
+        def post_process_chunk(
+            self,
+            input_path: Path,
+            output_path: Path,
+            *,
+            paragraph_end: bool = False,
+        ) -> float:
+            if "chunk_00000" in input_path.name:
+                time.sleep(0.02)
+                raise RuntimeError("post boom")
+            return super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+
+    def _on_chunk(chunk: Chunk) -> None:
+        if chunk.index == 1:
+            raise RuntimeError("synth boom")
+
+    repo = _FakeRepo()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", [], on_chunk=_on_chunk))
+
+    job = _make_job(tmp_path, "job-both-err", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "C0."), Chunk(1, "C1.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FailingPostProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+    )
+    with caplog.at_level(logging.WARNING, logger="read_aloud"):
+        status = orch.run_job("job-both-err")
+
+    assert status == JobStatus.FAILED
+    chunks = repo.get_chunks("job-both-err")
+    assert chunks[0].status == ChunkStatus.FAILED
+    assert "post boom" in (chunks[0].error or "")
+    assert chunks[1].status == ChunkStatus.FAILED
+    assert "synth boom" in (chunks[1].error or "")
+    assert "Pending chunk post-processing failed during synthesis error" in caplog.text
+    assert list((job.workspace_dir / "audio_chunks").glob("*.raw.wav")) == []
+
+
+def test_pipelining_pause_and_cancel_flush_pending_post_cleanly(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    post0_finished = threading.Event()
+    orch_ref: list[JobOrchestrator] = []
+
+    class _SlowPostProcessor(_FakeAudioProcessor):
+        def post_process_chunk(
+            self,
+            input_path: Path,
+            output_path: Path,
+            *,
+            paragraph_end: bool = False,
+        ) -> float:
+            if "chunk_00000" in input_path.name:
+                time.sleep(0.05)
+                res = super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+                post0_finished.set()
+                return res
+            return super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+
+    def _on_chunk_pause(chunk: Chunk) -> None:
+        if chunk.index == 0:
+            orch_ref[0].pause_job("job-pause-pipe")
+
+    repo = _FakeRepo()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", [], on_chunk=_on_chunk_pause))
+
+    job = _make_job(tmp_path, "job-pause-pipe", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "C0."), Chunk(1, "C1.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_SlowPostProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+    )
+    orch_ref.append(orch)
+    status = orch.run_job("job-pause-pipe")
+    assert status == JobStatus.PAUSED
+    assert post0_finished.is_set()
+    assert repo.get_chunks("job-pause-pipe")[0].status == ChunkStatus.DONE
+    assert repo.get_job("job-pause-pipe").completed_chunks == 1  # type: ignore[union-attr]
+    assert list((job.workspace_dir / "audio_chunks").glob("*.raw.wav")) == []
+
+
+def test_pipelining_cancel_flushes_pending_post_before_cleanup(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    post0_finished = threading.Event()
+    cleanup_saw_post0_done = {"flag": False}
+    orch_ref: list[JobOrchestrator] = []
+
+    class _SlowPostProcessor(_FakeAudioProcessor):
+        def post_process_chunk(
+            self,
+            input_path: Path,
+            output_path: Path,
+            *,
+            paragraph_end: bool = False,
+        ) -> float:
+            if "chunk_00000" in input_path.name:
+                time.sleep(0.05)
+                res = super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+                post0_finished.set()
+                return res
+            return super().post_process_chunk(input_path, output_path, paragraph_end=paragraph_end)
+
+    def _on_chunk_cancel(chunk: Chunk) -> None:
+        if chunk.index == 0:
+            orch_ref[0].cancel_job("job-cancel-pipe")
+
+    def _cleaner(ws: Path) -> None:
+        cleanup_saw_post0_done["flag"] = post0_finished.is_set()
+
+    repo = _FakeRepo()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", [], on_chunk=_on_chunk_cancel))
+
+    job = _make_job(tmp_path, "job-cancel-pipe", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "C0."), Chunk(1, "C1.")])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_SlowPostProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+        workspace_cleaner=_cleaner,
+    )
+    orch_ref.append(orch)
+    status = orch.run_job("job-cancel-pipe")
+    assert status == JobStatus.CANCELLED
+    assert cleanup_saw_post0_done["flag"] is True
+    assert list((job.workspace_dir / "audio_chunks").glob("*.raw.wav")) == []
