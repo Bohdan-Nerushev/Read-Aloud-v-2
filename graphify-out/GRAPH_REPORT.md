@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5f7b5e97`
+- Built from commit: `4828af06`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -122,10 +122,10 @@
 ## Surprising Connections (you probably didn't know these)
 - `4. Engine-Specific Pipelines` --references--> `OomError`  [INFERRED]
   openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/design.md → src/read_aloud/domain/errors.py
-- `Risks / Trade-offs` --references--> `RecoveryService`  [INFERRED]
-  openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/design.md → src/read_aloud/application/recovery_service.py
 - `9. Verification & Testing Architecture` --references--> `TextChunker`  [INFERRED]
   openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/design.md → src/read_aloud/domain/chunker.py
+- `Risks / Trade-offs` --references--> `RecoveryService`  [INFERRED]
+  openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/design.md → src/read_aloud/application/recovery_service.py
 - `4. TTS Engine Registry, Subprocess Worker Host & Three Pipelines` --references--> `SubprocessWorkerHost`  [INFERRED]
   openspec/changes/archive/2026-12-07-read-aloud-v2-core-app/tasks.md → src/read_aloud/infrastructure/tts/worker_host.py
 - `Hexagonal Architecture Overview` --references--> `SubprocessWorkerHost`  [INFERRED]
@@ -409,7 +409,7 @@ Nodes (6): 3. Open/Closed TTS Plugin Contract & Single-Active-Engine Orchestrati
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `AppPresenter` connect `AppPresenter` to `test_single_click_pause_and_in_place_updates_during_rapid_progress`, `ExportConfig`, `3. Варіанти реалізації та вибір архітектури`, `Job`, `test_red_x_cancel_flow_eta_display_and_orchestrator_wake`, `RuntimeMetrics`, `MainWindow`, `pytest`, `JobStatus`, `.refresh_jobs`, `ElidedLabel`, `SystemResources`, `ResourceMonitor`, `build_piper_manifest`, `pathlib`, `XdgPaths`, `main_window.py`?**
-  _High betweenness centrality (0.068) - this node is a cross-community bridge._
+  _High betweenness centrality (0.077) - this node is a cross-community bridge._
 - **Are the 25 inferred relationships involving `Job` (e.g. with `2. Domain Layer, Validation & Fixed TextChunker` and `Hexagonal Architecture Overview`) actually correct?**
   _`Job` has 25 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `poetry-core (>=2.0.0,<3.0.0)`, `PySide6 (>=6.12.1,<7.0.0)` to the rest of the system?**
@@ -417,7 +417,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `Технічна специфікація TTS-модуля: Read-Aloud-v-2` be split into smaller, more focused modules?**
   _Cohesion score 0.09090909090909091 - nodes in this community are weakly interconnected._
 - **Why does `Job` connect `Job` to `3. Варіанти реалізації та вибір архітектури`, `pytest`, `JobStatus`, `ElidedLabel`, `Chunk`, `main_window.py`, `AppPresenter`, `JobStatus`, `pathlib`, `XdgPaths`, `SqliteJobRepository`, `.refresh_jobs`, `test_main_window_headless.py`, `._on_jobs_updated`, `_populate_demo_state`, `test_single_click_pause_and_in_place_updates_during_rapid_progress`, `ExportConfig`, `.current_engine_panel`, `test_red_x_cancel_flow_eta_display_and_orchestrator_wake`?**
-  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
 - **Are the 33 inferred relationships involving `JobOrchestrator` (e.g. with `Core Invariants` and `3. Open/Closed TTS Plugin Contract & Single-Active-Engine Orchestration`) actually correct?**
   _`JobOrchestrator` has 33 INFERRED edges - model-reasoned connections that need verification._
 - **Should `Технічна специфікація TTS-модуля: Piper TTS для Read-Aloud-v-2` be split into smaller, more focused modules?**
