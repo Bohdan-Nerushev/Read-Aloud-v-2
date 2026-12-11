@@ -101,6 +101,11 @@ _ABBREVIATIONS: Final[frozenset[str]] = frozenset(
 )
 
 
+def has_speakable_text(text: str) -> bool:
+    """Return True if text contains at least one alphanumeric character for TTS synthesis."""
+    return any(ch.isalnum() for ch in text)
+
+
 class TextChunker:
     """Deterministic sentence-preserving chunker locked to CHUNK_MIN_CHARS..CHUNK_MAX_CHARS."""
 
@@ -121,7 +126,7 @@ class TextChunker:
 
         for raw_para in raw_paragraphs:
             para = _WHITESPACE_RE.sub(" ", raw_para).strip()
-            if not para:
+            if not para or not has_speakable_text(para):
                 continue
 
             para_texts = self._chunk_paragraph(para)
@@ -141,10 +146,16 @@ class TextChunker:
         sentences = _split_sentences(paragraph)
         segments: list[str] = []
         for sentence in sentences:
+            if not has_speakable_text(sentence):
+                continue
             if len(sentence) <= self.max_chars:
                 segments.append(sentence)
             else:
-                segments.extend(_split_oversized_sentence(sentence, self.max_chars))
+                segments.extend(
+                    part
+                    for part in _split_oversized_sentence(sentence, self.max_chars)
+                    if has_speakable_text(part)
+                )
 
         packed: list[str] = []
         current = ""

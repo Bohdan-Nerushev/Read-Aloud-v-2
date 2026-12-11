@@ -145,3 +145,33 @@ def test_paragraph_end_metadata_marks_each_paragraph_boundary() -> None:
     assert len(chunks) == 3
     assert [c.paragraph_end for c in chunks] == [True, True, True]
     assert [c.index for c in chunks] == [0, 1, 2]
+
+
+def test_skips_punctuation_only_chunks_and_preserves_paragraph_end() -> None:
+    text = (
+        "— Ну ты даёшь, подруга!\n\n"
+        "— …\n\n"
+        "***\n\n"
+        "---\n\n"
+        "Я шла, заплетаясь в собственных ногах. «…»\n\n"
+        "«…»"
+    )
+    chunks = TextChunker().chunk(text)
+    assert [c.text for c in chunks] == [
+        "— Ну ты даёшь, подруга!",
+        "Я шла, заплетаясь в собственных ногах.",
+    ]
+    assert [c.index for c in chunks] == [0, 1]
+    assert [c.paragraph_end for c in chunks] == [True, True]
+
+
+def test_chunker_returns_empty_for_only_punctuation_and_symbols() -> None:
+    text = "— …\n\n***\n\n--- !!! ??? «…»"
+    assert TextChunker().chunk(text) == []
+
+
+def test_chunker_preserves_regular_sentence_punctuation_with_words() -> None:
+    text = "— Привіт… — сказав він! Ціна: 10.50 грн, чи 100%?"
+    chunks = TextChunker().chunk(text)
+    assert len(chunks) == 1
+    assert chunks[0].text == text

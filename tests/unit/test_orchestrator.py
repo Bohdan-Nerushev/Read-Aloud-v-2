@@ -1153,3 +1153,81 @@ def test_pipelining_cancel_flushes_pending_post_before_cleanup(tmp_path: Path) -
     assert status == JobStatus.CANCELLED
     assert cleanup_saw_post0_done["flag"] is True
     assert list((job.workspace_dir / "audio_chunks").glob("*.raw.wav")) == []
+
+
+def test_nonspeakable_persisted_chunk_emits_silence_without_calling_tts(
+    tmp_path: Path,
+) -> None:
+    import wave
+
+    synthesized_indices: list[int] = []
+    repo = _FakeRepo()
+    registry = EngineRegistry()
+    registry.register(
+        _RecordingPlugin("piper", [], on_chunk=lambda c: synthesized_indices.append(c.index))
+    )
+
+    job = _make_job(tmp_path, "job-punct-fallback", "piper", 0, device="cpu")
+    chunks = [
+        Chunk(0, "— Ну ты даёшь, подруга!", paragraph_end=True),
+        Chunk(1, "— …", paragraph_end=True),
+        Chunk(2, "Я шла дальше.", paragraph_end=True),
+    ]
+    repo.create_job(job, chunks)
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_FakeAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+    )
+    status = orch.run_job("job-punct-fallback")
+
+    assert status == JobStatus.COMPLETED
+    assert synthesized_indices == [0, 2]
+    persisted_chunks = repo.get_chunks("job-punct-fallback")
+    assert all(c.status == ChunkStatus.DONE for c in persisted_chunks)
+    assert persisted_chunks[1].audio_path is not None
+    assert persisted_chunks[1].audio_path.is_file()
+    with wave.open(str(persisted_chunks[1].audio_path), "rb") as wf:
+        assert wf.getnchannels() == 1
+        assert wf.getframerate() == 24000
+        assert wf.getsampwidth() == 2
+        assert wf.getnframes() > 0
+
+
+def test_speakable_chunk_zero_duration_fails_with_chunk_context(tmp_path: Path) -> None:
+    from read_aloud.domain.errors import ValidationError
+
+    class _ZeroAudioProcessor(_FakeAudioProcessor):
+        def post_process_chunk(
+            self,
+            input_path: Path,
+            output_path: Path,
+            *,
+            paragraph_end: bool = False,
+        ) -> float:
+            raise ValidationError(f"Chunk audio has zero duration: '{input_path}'")
+
+    repo = _FakeRepo()
+    registry = EngineRegistry()
+    registry.register(_RecordingPlugin("piper", []))
+
+    job = _make_job(tmp_path, "job-real-zero", "piper", 0, device="cpu")
+    repo.create_job(job, [Chunk(0, "Реальный текст который не синтезировался.", paragraph_end=True)])
+
+    orch = JobOrchestrator(
+        repo=repo,
+        audio_processor=_ZeroAudioProcessor(),
+        monitor=_FakeMonitor(),
+        registry=registry,
+    )
+    status = orch.run_job("job-real-zero")
+
+    assert status == JobStatus.FAILED
+    failed_job = repo.get_job("job-real-zero")
+    assert failed_job is not None and failed_job.error_message is not None
+    assert "Chunk #0" in failed_job.error_message
+    assert "piper" in failed_job.error_message
+    assert "Реальный текст" in failed_job.error_message
+    assert "zero duration" in failed_job.error_message

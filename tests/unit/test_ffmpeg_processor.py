@@ -320,3 +320,33 @@ def test_post_process_chunk_runs_ffmpeg_for_non_matching_formats(
     assert dur_stereo == pytest.approx(1.15, abs=0.03)
     assert len(ffmpeg_calls) == 2
     assert list((tmp_path / "processed").glob("*.tmp")) == []
+
+
+def test_post_process_chunk_rejects_zero_frame_wav_without_running_ffmpeg(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    processor = FfmpegAudioProcessor(sentence_pause_sec=0.30, paragraph_pause_sec=0.65)
+    ffmpeg_calls: list[list[str]] = []
+
+    def _forbid_ffmpeg(args: list[str]) -> None:
+        ffmpeg_calls.append(args)
+        raise AssertionError("ffmpeg should not run for a zero-frame input WAV")
+
+    monkeypatch.setattr(processor, "_run_ffmpeg", _forbid_ffmpeg)
+
+    zero_frame_wav = _write_tone_wav(
+        tmp_path / "chunk_00603.raw.wav",
+        duration_sec=0.0,
+        sample_rate=22050,
+        channels=1,
+    )
+    out_wav = tmp_path / "processed" / "chunk_00603.wav"
+
+    with pytest.raises(ValidationError, match="zero duration") as exc_info:
+        processor.post_process_chunk(zero_frame_wav, out_wav, paragraph_end=True)
+
+    assert "chunk_00603.raw.wav" in str(exc_info.value)
+    assert ".norm.tmp" not in str(exc_info.value)
+    assert ffmpeg_calls == []
+    assert list((tmp_path / "processed").glob("*.tmp")) == []

@@ -5,18 +5,21 @@ from __future__ import annotations
 import atexit
 import json
 import logging
+import os
 import signal
 import threading
 import time
+import wave
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from read_aloud.domain.chunker import has_speakable_text
 from read_aloud.domain.configs import ExportConfig
 from read_aloud.domain.errors import FatalError, OomError, ValidationError
-from read_aloud.domain.models import ChunkStatus, EngineSnapshot, Job, JobStatus, RuntimeMetrics
+from read_aloud.domain.models import Chunk, ChunkStatus, EngineSnapshot, Job, JobStatus, RuntimeMetrics
 from read_aloud.domain.ports import (
     AudioProcessorPort,
     JobRepositoryPort,
@@ -565,6 +568,26 @@ class JobOrchestrator:
                     completed_count += 1
                     continue
 
+                if not has_speakable_text(chunk.text):
+                    if (err_status := _flush_pending()) is not None:
+                        return err_status
+                    pause_sec = self._resolve_pause_sec(chunk.paragraph_end)
+                    duration = _write_silence_wav_atomic(final_chunk_path, duration_sec=pause_sec)
+                    _logger.info(
+                        "Generated pause for non-speakable chunk",
+                        extra={"job_id": job_id, "chunk_index": chunk.index, "duration_sec": duration},
+                    )
+                    completed_count = self._record_completed_chunk(
+                        job_id,
+                        chunk.index,
+                        final_chunk_path,
+                        duration,
+                        completed_paths,
+                        completed_count,
+                        len(chunks),
+                    )
+                    continue
+
                 self._repo.update_chunk_status(job_id, chunk.index, ChunkStatus.RUNNING)
                 raw_path = audio_dir / f"chunk_{chunk.index:05d}.raw.wav"
                 try:
@@ -710,15 +733,35 @@ class JobOrchestrator:
         finally:
             if pending.raw_path != pending.final_path:
                 pending.raw_path.unlink(missing_ok=True)
+        return self._record_completed_chunk(
+            job_id,
+            pending.chunk.index,
+            pending.final_path,
+            duration,
+            completed_paths,
+            completed_count,
+            total_chunks,
+        )
+
+    def _record_completed_chunk(
+        self,
+        job_id: str,
+        chunk_index: int,
+        final_path: Path,
+        duration: float,
+        completed_paths: list[Path],
+        completed_count: int,
+        total_chunks: int,
+    ) -> int:
         # All repository updates stay on the main orchestrator thread for SQLite safety.
         self._repo.update_chunk_status(
             job_id,
-            pending.chunk.index,
+            chunk_index,
             ChunkStatus.DONE,
-            audio_path=pending.final_path,
+            audio_path=final_path,
             duration_sec=duration,
         )
-        completed_paths.append(pending.final_path)
+        completed_paths.append(final_path)
         completed_count += 1
         self._repo.update_job_progress(job_id, completed_count)
         self._publish(
@@ -732,6 +775,15 @@ class JobOrchestrator:
         if self._active_pipeline is not None:
             self._publish("metrics_updated", self.get_metrics())
         return completed_count
+
+    def _resolve_pause_sec(self, paragraph_end: bool) -> float:
+        attr = "_paragraph_pause_sec" if paragraph_end else "_sentence_pause_sec"
+        default = 0.65 if paragraph_end else 0.30
+        raw = getattr(self._audio_processor, attr, default)
+        try:
+            return max(0.05, float(raw))
+        except (TypeError, ValueError):
+            return default
 
     def _handle_oom_pause(self, job: Job, chunk: Chunk, exc: OomError) -> JobStatus:
         job_id = job.id
@@ -768,17 +820,18 @@ class JobOrchestrator:
         plugin: TtsEnginePlugin,
         exc: Exception,
     ) -> JobStatus:
+        message = _format_chunk_error(chunk, plugin.engine_id, exc)
         self._repo.update_chunk_status(
-            job_id, chunk.index, ChunkStatus.FAILED, error=str(exc)
+            job_id, chunk.index, ChunkStatus.FAILED, error=message
         )
-        self._repo.update_job_status(job_id, JobStatus.FAILED, error_message=str(exc))
+        self._repo.update_job_status(job_id, JobStatus.FAILED, error_message=message)
         if plugin.is_local:
             self.unload_active_engine()
-        self._publish("job_failed", {"job_id": job_id, "error": str(exc)})
+        self._publish("job_failed", {"job_id": job_id, "error": message})
         self._publish(
             "job_status_changed", {"job_id": job_id, "status": JobStatus.FAILED}
         )
-        _logger.error("Job failed", extra={"job_id": job_id, "error": str(exc)})
+        _logger.error("Job failed", extra={"job_id": job_id, "error": message})
         return JobStatus.FAILED
 
     def _has_interruption(self, job: Job) -> bool:
@@ -906,3 +959,37 @@ def _resolve_device_label(plugin: TtsEnginePlugin, config: dict[str, Any]) -> st
     if plugin.requires_gpu(config):
         return str(config.get("device", "cuda"))
     return str(config.get("device", "cpu"))
+
+
+def _format_chunk_error(chunk: Chunk, engine_id: str, exc: Exception) -> str:
+    collapsed = " ".join(chunk.text.split())
+    preview = collapsed[:60] + ("..." if len(collapsed) > 60 else "")
+    return f"Chunk #{chunk.index} ({engine_id}, text='{preview}'): {exc}"
+
+
+def _write_silence_wav_atomic(
+    final_output_wav: Path,
+    *,
+    duration_sec: float,
+    sample_rate: int = 24000,
+    channels: int = 1,
+) -> float:
+    """Write a normalized 24kHz mono 16-bit PCM silence WAV atomically."""
+    final_output_wav.parent.mkdir(parents=True, exist_ok=True)
+    nframes = max(1, int(round(duration_sec * sample_rate)))
+    silence_bytes = b"\x00" * (nframes * channels * 2)
+    tmp_path = final_output_wav.with_name(f"{final_output_wav.name}.tmp")
+    try:
+        with tmp_path.open("wb") as raw_handle:
+            with wave.open(raw_handle, "wb") as dst:
+                dst.setnchannels(channels)
+                dst.setsampwidth(2)
+                dst.setframerate(sample_rate)
+                dst.writeframes(silence_bytes)
+            raw_handle.flush()
+            os.fsync(raw_handle.fileno())
+        os.replace(tmp_path, final_output_wav)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return nframes / sample_rate

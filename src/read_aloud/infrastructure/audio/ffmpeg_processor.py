@@ -92,6 +92,8 @@ class FfmpegAudioProcessor:
                 "FFmpeg post_process_chunk started",
                 extra={"output_file": output_path.name, "paragraph_end": paragraph_end},
             )
+            if _is_zero_frame_wav(input_path):
+                raise ValidationError(f"Chunk audio has zero duration: '{input_path}'")
             if _matches_target_pcm_wav(
                 input_path, self._target_sample_rate, self._target_channels
             ):
@@ -298,6 +300,15 @@ class FfmpegAudioProcessor:
             raise FatalError(
                 f"ffmpeg failed (exit {proc.returncode}): {proc.stderr.strip() or 'unknown error'}"
             )
+
+
+def _is_zero_frame_wav(wav_path: Path) -> bool:
+    """Return True when wav_path is a readable WAV container with zero audio frames."""
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            return wf.getnchannels() <= 0 or wf.getframerate() <= 0 or wf.getnframes() <= 0
+    except (wave.Error, EOFError, OSError):
+        return False
 
 
 def _matches_target_pcm_wav(wav_path: Path, sample_rate: int, channels: int) -> bool:
